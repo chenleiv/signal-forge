@@ -69,7 +69,26 @@ export class IncidentDetailComponent {
   notes          = signal<IncidentNote[]>([]);
   newNote        = signal('');
   completedTasks = signal<Set<number>>(new Set());
-  timeline       = signal<TimelineEntry[]>([]);
+
+  /**
+   * Built only from what the server stores: creation, the notes and the last
+   * update, newest first. Status and assignee changes are not recorded with a
+   * time on the server, so they are not listed; the parent replaces the
+   * incident on every change and every 30-second refresh, which used to wipe
+   * such entries anyway.
+   */
+  readonly timeline = computed<TimelineEntry[]>(() => {
+    const inc = this.incident();
+    if (!inc) return [];
+    const entries: TimelineEntry[] = [
+      { label: 'Incident created', at: inc.created_at, type: 'create' },
+      ...this.notes().map(n => ({ label: `Note by ${this.displayName(n.author)}`, at: n.at, type: 'note' as const })),
+    ];
+    if (inc.updated_at !== inc.created_at) {
+      entries.push({ label: 'Last updated', at: inc.updated_at, type: 'status' });
+    }
+    return entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  });
 
   readonly tasks      = computed(() => RESPONSE_TASKS[this.incident()?.attack_type ?? 'SQLi'] ?? []);
   readonly statusFlow = STATUS_FLOW;
@@ -107,12 +126,6 @@ export class IncidentDetailComponent {
       if (!inc) return;
       this.notes.set(inc.notes ?? []);
       this.completedTasks.set(new Set<number>(inc.completed_tasks ?? []));
-      this.timeline.set([
-        { label: 'Incident created', at: inc.created_at, type: 'create' },
-        ...(inc.updated_at !== inc.created_at
-          ? [{ label: `Status: ${inc.status}`, at: inc.updated_at, type: 'status' as const }]
-          : []),
-      ]);
     });
   }
 
@@ -122,20 +135,20 @@ export class IncidentDetailComponent {
   // Every handler re-checks its permission: aria-disabled controls stay clickable.
   updateStatus(status: IncidentStatus) {
     if (!this.work().allowed || this.incident()?.status === status) return;
-    this.patchAndEmit({ status }, `Status → ${status}`, 'status');
+    this.patchAndEmit({ status });
   }
 
   updateAssignee(value: string) {
     const inc = this.incident();
     const assigned_to = value || null;
     if (!inc || !canAssign(this.user(), inc, assigned_to).allowed) return;
-    this.patchAndEmit({ assigned_to }, `Assigned → ${assigned_to ?? 'Unassigned'}`, 'assign');
+    this.patchAndEmit({ assigned_to });
   }
 
   takeCase() {
     const me = this.user();
     if (!me || !this.take().allowed) return;
-    this.patchAndEmit({ assigned_to: me.username }, `Taken by ${me.display_name}`, 'assign');
+    this.patchAndEmit({ assigned_to: me.username });
   }
 
   toggleTask(index: number) {
@@ -172,7 +185,6 @@ export class IncidentDetailComponent {
       .subscribe(note => {
         this.notes.update(n => [...n, note]);
         this.newNote.set('');
-        this.timeline.update(tl => [{ label: `Note added by ${note.author}`, at: note.at, type: 'note' }, ...tl]);
       });
   }
 
@@ -196,13 +208,13 @@ export class IncidentDetailComponent {
     return inc ? check(inc) : { allowed: false, reason: 'No incident selected' };
   }
 
-  private patchAndEmit(patch: Parameters<ThreatStoreService['patchIncident']>[1], timelineLabel: string, timelineType: TimelineEntry['type']) {
+  private patchAndEmit(patch: Parameters<ThreatStoreService['patchIncident']>[1]) {
     const inc = this.incident();
     if (!inc) return;
     this.store.patchIncident(inc.id, patch)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next:  updated => { this.incidentChange.emit(updated); this.timeline.update(tl => [{ label: timelineLabel, at: updated.updated_at, type: timelineType }, ...tl]); },
+        next:  updated => this.incidentChange.emit(updated),
         error: (err: HttpErrorResponse) => {
           console.error('[IncidentDetail] patch failed');
           // The native select already shows the choice; nothing re-renders on a

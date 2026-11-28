@@ -238,6 +238,16 @@ export interface AlertSummaryMetrics {
   blocked_indicators: number;
 }
 
+/** One input of an alert's risk score: value 0-100, its weight in the score,
+ *  and whether it is a simulated placeholder rather than a lookup. */
+export interface RiskFactor {
+  value: number;
+  weight: number;
+  simulated: boolean;
+}
+
+export type RiskFactorKey = 'geo' | 'recent_activity' | 'reputation' | 'asset' | 'confidence';
+
 export interface ThreatAlert {
   id: string;
   source: AlertSource;
@@ -251,6 +261,8 @@ export interface ThreatAlert {
   mitre_technique: string;
   confidence_score: number;
   risk_score: number;
+  /** The inputs of risk_score. Missing on alerts from older servers. */
+  risk_factors?: Record<RiskFactorKey, RiskFactor>;
   message: string;
   status: AlertStatus;
   created_at: string;

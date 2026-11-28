@@ -30,6 +30,20 @@
       </svg>
       {{ caseId() ? 'View Case' : (creatingCase() ? 'Creating…' : 'Create Case') }}
     </button>
+    @if (alert()!.ip) {
+      <button type="button" class="action-btn investigate" (click)="investigateIp()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M12 2L3 7v10l9 5 9-5V7L12 2z"/>
+        </svg>
+        Investigate IP
+      </button>
+      <button type="button" class="action-btn hunt" (click)="huntIp()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+        </svg>
+        Hunt IP
+      </button>
+    }
   </div>
 
   <div class="drawer-body">
@@ -103,26 +117,29 @@
         </div>
         <div class="risk-meta">
           <span class="risk-level" [style.color]="riskTextColor(alert()!.risk_score)">{{ riskLabel(alert()!.risk_score) }} Risk</span>
-          <div class="risk-factors">
-            <div class="factor-row">
-              <span class="factor-name">Geo Risk</span>
-              <span class="factor-bar"><span class="factor-fill" [style.width.px]="alert()!.risk_score * 0.2"></span></span>
-            </div>
-            <div class="factor-row">
-              <span class="factor-name">IP Reputation</span>
-              <span class="factor-bar"><span class="factor-fill" [style.width.px]="alert()!.risk_score * 0.25"></span></span>
-            </div>
-            <div class="factor-row">
-              <span class="factor-name">Asset Criticality</span>
-              <span class="factor-bar"><span class="factor-fill" [style.width.px]="alert()!.risk_score * 0.15"></span></span>
-            </div>
-            <div class="factor-row">
-              <span class="factor-name">Detection Confidence</span>
-              <span class="factor-bar"><span class="factor-fill" [style.width.px]="alert()!.risk_score * 0.20"></span></span>
-            </div>
-          </div>
         </div>
       </div>
+      @if (riskFactors().length > 0) {
+        <ul class="risk-factors" aria-label="Risk score factors">
+          @for (f of riskFactors(); track f.key) {
+            <li class="factor-row" [attr.data-factor]="f.key">
+              <span class="factor-name">
+                {{ f.label }}
+                @if (f.simulated) { <span class="factor-sim">· simulated</span> }
+              </span>
+              <span class="factor-bar" aria-hidden="true"><span class="factor-fill" [style.width.%]="f.value"></span></span>
+              <span class="factor-value">{{ f.value }}</span>
+              <span class="factor-points">+{{ f.points }} pts</span>
+            </li>
+          }
+        </ul>
+        @if (hasSimulatedFactor()) {
+          <p class="factor-note">
+            Simulated factors are placeholders, not lookups: reputation is derived from the address itself,
+            geo from a simulated country, and the asset and confidence are assigned at random.
+          </p>
+        }
+      }
     </section>
 
     <!-- ── MITRE ATT&CK ───────────────────────────────────────── -->

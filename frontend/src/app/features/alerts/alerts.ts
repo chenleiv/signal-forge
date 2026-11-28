@@ -58,6 +58,9 @@ export class Alerts implements OnInit {
   readonly selectedAlert  = signal<ThreatAlert | null>(null);
   readonly summaryMetrics = signal<AlertSummaryMetrics | null>(null);
   readonly loading        = signal(true);
+  /** Loaded only for the Dismissed filter; the shared store.alerts (polling,
+   *  dashboard, new-alert badge) keeps active alerts only. */
+  readonly dismissedAlerts = signal<ThreatAlert[]>([]);
 
   readonly severities: SevFilter[] = ['all', 'critical', 'high', 'medium', 'low'];
   readonly detectionSources = DETECTION_SOURCES;
@@ -67,8 +70,9 @@ export class Alerts implements OnInit {
     const status = this.statusFilter();
     const sev    = this.sevFilter();
     const source = this.sourceFilter();
-    return this.store.alerts().filter(a =>
-      (status === 'all' || a.status === status) &&
+    const list   = status === 'dismissed' ? this.dismissedAlerts() : this.store.alerts();
+    return list.filter(a =>
+      (status === 'all' ? a.status !== 'dismissed' : a.status === status) &&
       (sev    === 'all' || a.severity === sev)  &&
       (source === 'all' || a.detection_source === source)
     );
@@ -81,6 +85,9 @@ export class Alerts implements OnInit {
       this.statusFilter() !== 'all' ||
       this.sevFilter()    !== 'all' ||
       this.sourceFilter() !== 'all';
+    if (this.statusFilter() === 'dismissed' && this.sevFilter() === 'all' && this.sourceFilter() === 'all') {
+      return 'no dismissed alerts';
+    }
     return hasFilters
       ? 'no alerts match the current filters'
       : 'no alerts yet — behavioral detection is monitoring';
@@ -111,6 +118,14 @@ export class Alerts implements OnInit {
     const m = Math.floor(s / 60);
     if (m < 60) return `${m}m ago`;
     return `${Math.floor(m / 60)}h ago`;
+  }
+
+  /** Dismissed alerts are read-only: the server accepts no status after dismissed. */
+  showDismissed() {
+    this.statusFilter.set('dismissed');
+    this.store.fetchAlerts({ includeDismissed: true })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(alerts => this.dismissedAlerts.set(alerts.filter(a => a.status === 'dismissed')));
   }
 
   selectAlert(alert: ThreatAlert) {

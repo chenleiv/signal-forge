@@ -16,6 +16,88 @@ to anything listed here.
 
 ---
 
+## 2026-11-28 · Analyst workflow fixes: honest risk factors, IP pivot, timeline from stored data
+
+**Decision.** Six small changes from a review of the analyst workflow
+(triage, case, pivot, write-up), one commit each:
+- **Risk factors** (`backend/store.py`, `_create_alert`): alerts return
+  `risk_factors`, the five inputs of `risk_score` (`geo`, `recent_activity`,
+  `reputation`, `asset`, `confidence`), each `{value, weight, simulated}`.
+  The formula and the score are unchanged. `simulated` is true for every
+  factor except `recent_activity`, in demo mode and outside it: the country,
+  the asset and the confidence are random draws, and the reputation is a byte
+  of a SHA-256 of the address, even when an AbuseIPDB key is set. The alert
+  drawer draws each bar from the factor's own value (before, every bar was
+  `risk_score × weight`, so all bars had the same shape, and the
+  recent-activity factor was missing), shows the points each adds, labels
+  simulated factors with visible text ("· simulated", not color only) and adds
+  one line saying they are placeholders, not lookups. Without `risk_factors`
+  the drawer shows only the score.
+- **Alert IP pivot**: the alert drawer has Investigate IP (`/threats?ip=`) and
+  Hunt IP (`/hunting?ip=`), only when the alert has an IP. The alert card is
+  unchanged: it is a focusable clickable element, and a nested button would
+  need `stopPropagation`.
+- **Attack details bug**: `GET /api/ip/{ip}/history` returns events newest
+  first (`routers/ip.py`), but the threat drawer read the last element, so
+  Attack Details showed the oldest returned event. It reads the first.
+- **Incident timeline**: computed from stored data only (creation, each saved
+  note, "Last updated" when `updated_at` differs), newest first. The entries
+  for status, assignee and note changes that lived only in the component are
+  gone: the parent (`features/incidents/incidents.ts`) replaces the incident
+  on every change and on its 30-second refresh, which re-ran the effect that
+  rebuilt the timeline and wiped them.
+- **Alerts page**: the "Avg MTTR" metric is the mean time from creation to
+  acknowledgment (`routers/alerts.py`), so it is labelled "Avg time to ack";
+  the API field `mttr_min` is unchanged. A Dismissed status filter loads
+  alerts with `include_dismissed=true` into a list local to the page,
+  read-only (the server accepts no status after `dismissed`); the shared
+  `store.alerts` used by polling, the dashboard and the new-alert badge still
+  holds active alerts only. In demo mode `DemoSimulatorService.overlay` keeps
+  alerts dismissed in the browser, marked, only when the request asked for
+  them; the interceptor passes the flag.
+- **Shared attack types**: the threat drawer's "Related threats" section is
+  renamed "Shared attack types", which is all `/related` matches on.
+
+**Reason.** The drawer's factor bars implied a breakdown that did not exist,
+against the "severity reasoning" rule in `.claude/memory/context.md`, and the
+demo must stay honest that the telemetry is simulated. The other changes
+remove dead ends or misleading labels in the daily workflow.
+
+**Alternatives rejected.**
+- Marking only reputation and geo as simulated: the asset and confidence are
+  random draws too (owner decision: flag them).
+- Making `simulated` depend on `DEMO_MODE`: the factors are placeholders in
+  both modes.
+- Persisting status and assignee changes for the timeline: needs a table and a
+  migration; left for later.
+- Putting dismissed alerts into the shared alert list: it would change the
+  dashboard and the new-alert badge.
+- Renaming `mttr_min` in the API: a contract change for a label fix.
+
+**Not verified.** How a given screen reader reads the factor list; the
+timeline order when two entries have the same timestamp (the order between
+them is not defined).
+
+Tests: new `backend/tests/test_alert_risk_factors.py` (33, both modes; a
+mutation of the recent-activity value fails 15), and frontend
+`alert-detail-drawer.factors.spec.ts`, `alert-detail-drawer.pivot.spec.ts`,
+`threat-detail-drawer.latest-event.spec.ts` (fails against the old line),
+`threat-detail-drawer.shared-types.spec.ts`, `incident-detail.timeline.spec.ts`,
+`alerts.dismissed.spec.ts`, `demo-simulator.dismissed.spec.ts` and
+`demo-mode.interceptor.dismissed.spec.ts`. No existing test changed.
+
+Files: `backend/store.py`, `frontend/src/app/shared/models/threat.models.ts`,
+`features/alerts/alert-detail-drawer/` (`.ts`, `.html`, `.scss`),
+`features/alerts/alerts.ts` and `.html`,
+`features/threats/threat-detail-drawer/threat-detail-drawer.component.html`,
+`features/incidents/incident-detail/incident-detail.component.ts` and `.html`,
+`core/services/threat-store.service.ts`,
+`core/services/demo-simulator.service.ts`,
+`core/interceptors/demo-mode.interceptor.ts`, `docs/DECISIONS.md`, tests
+above.
+
+---
+
 ## 2026-11-28 · Security report, production demo mode and branch protection checked
 
 **Decision.** `docs/SECURITY-REPORT.md` summarises the security work for

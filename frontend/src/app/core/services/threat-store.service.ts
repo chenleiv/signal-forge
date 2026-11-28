@@ -181,8 +181,11 @@ export class ThreatStoreService {
     return this.http.delete<{ ok: boolean }>(`/api/rules/${id}`);
   }
 
-  fetchAlerts() {
-    return this.http.get<ThreatAlert[]>('/api/alerts');
+  /** Active alerts; with includeDismissed, dismissed alerts too. */
+  fetchAlerts(opts: { includeDismissed?: boolean } = {}) {
+    return opts.includeDismissed
+      ? this.http.get<ThreatAlert[]>('/api/alerts', { params: { include_dismissed: 'true' } })
+      : this.http.get<ThreatAlert[]>('/api/alerts');
   }
 
   fetchAlertSummary() {
