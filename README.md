@@ -2,9 +2,9 @@
 
 **[Live demo](https://signalforge-api-ah1q.onrender.com)**: no sign-up, use the [demo accounts](#demo-accounts). The first load can be slow while the server wakes up.
 
-SignalForge is a Security Operations Center (SOC) dashboard for security analysts: watch threats in real time, triage alerts and investigate incidents, with role-based access control and AI-assisted IP analysis. Built with Angular 21 and FastAPI.
+SignalForge is a SIEM-inspired SOC dashboard on simulated telemetry: rule-based alerting, incident management, threat hunting, IP threat-intelligence views with MITRE ATT&CK mapping and AI-assisted analysis, and role-based access. It does not ingest real logs or correlate real sources. Built with Angular 21 and FastAPI.
 
-The events are generated, so no real network is being monitored. In demo mode (the live demo) every IP address is simulated: it comes from the reserved documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), so no real host is ever shown as an attacker, and the UI marks the data "Simulated". Outside demo mode the attacking IPs come from the AbuseIPDB blacklist.
+The public demo is read-only (every write except login and logout returns `403`) and uses documentation-range IP addresses only (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), so no real host is ever shown as an attacker; the UI marks the data "Simulated". Outside demo mode the attacking IPs come from the AbuseIPDB blacklist. Security work and decisions are documented in [docs/SECURITY-REPORT.md](docs/SECURITY-REPORT.md).
 
 ---
 
