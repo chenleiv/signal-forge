@@ -187,79 +187,80 @@
         </div>
       }
 
-      @let lastEvent = history()?.events?.[history()!.events.length - 1];
-      @if (lastEvent && lastEvent.attack_type !== 'RepeatedIP' && lastEvent.attack_type !== 'Escalation') {
+      <!-- /history returns events newest first (backend/routers/ip.py). -->
+      @let latestEvent = history()?.events?.[0];
+      @if (latestEvent && latestEvent.attack_type !== 'RepeatedIP' && latestEvent.attack_type !== 'Escalation') {
         <div class="section">
           <button class="section-toggle" (click)="attackOpen.update(v => !v)">
-            <span class="section-title">ATTACK DETAILS — {{ lastEvent.attack_type }}</span>
+            <span class="section-title">ATTACK DETAILS — {{ latestEvent.attack_type }}</span>
             <span class="toggle-chevron" [class.open]="attackOpen()">›</span>
           </button>
           @if (attackOpen()) {
             <div class="enrichment-grid">
-              @if (lastEvent.attack_type === 'DDoS') {
+              @if (latestEvent.attack_type === 'DDoS') {
                 <div class="enrich-item">
                   <span class="meta-label">Packet Rate</span>
-                  <span class="meta-val mono">{{ (lastEvent.packet_rate ?? 0) | number }} req/s</span>
+                  <span class="meta-val mono">{{ (latestEvent.packet_rate ?? 0) | number }} req/s</span>
                 </div>
                 <div class="enrich-item">
                   <span class="meta-label">Duration</span>
-                  <span class="meta-val mono">{{ lastEvent.duration_sec }}s</span>
+                  <span class="meta-val mono">{{ latestEvent.duration_sec }}s</span>
                 </div>
                 <div class="enrich-item">
                   <span class="meta-label">Protocol</span>
-                  <span class="meta-val mono">{{ lastEvent.protocol }}</span>
+                  <span class="meta-val mono">{{ latestEvent.protocol }}</span>
                 </div>
               }
-              @if (lastEvent.attack_type === 'SQLi') {
+              @if (latestEvent.attack_type === 'SQLi') {
                 <div class="enrich-item full-width">
                   <span class="meta-label">Payload</span>
-                  <span class="meta-val mono payload-val">{{ lastEvent.payload }}</span>
+                  <span class="meta-val mono payload-val">{{ latestEvent.payload }}</span>
                 </div>
                 <div class="enrich-item">
                   <span class="meta-label">Target Endpoint</span>
-                  <span class="meta-val mono">{{ lastEvent.target_endpoint }}</span>
+                  <span class="meta-val mono">{{ latestEvent.target_endpoint }}</span>
                 </div>
               }
-              @if (lastEvent.attack_type === 'BruteForce') {
+              @if (latestEvent.attack_type === 'BruteForce') {
                 <div class="enrich-item">
                   <span class="meta-label">Attempts</span>
-                  <span class="meta-val mono">{{ lastEvent.attempts | number }}</span>
+                  <span class="meta-val mono">{{ latestEvent.attempts | number }}</span>
                 </div>
                 <div class="enrich-item">
                   <span class="meta-label">Username</span>
-                  <span class="meta-val mono">{{ lastEvent.username }}</span>
+                  <span class="meta-val mono">{{ latestEvent.username }}</span>
                 </div>
                 <div class="enrich-item">
                   <span class="meta-label">Service</span>
-                  <span class="meta-val mono">{{ lastEvent.service }}</span>
+                  <span class="meta-val mono">{{ latestEvent.service }}</span>
                 </div>
               }
-              @if (lastEvent.attack_type === 'PortScan') {
+              @if (latestEvent.attack_type === 'PortScan') {
                 <div class="enrich-item">
                   <span class="meta-label">Scan Type</span>
-                  <span class="meta-val mono">{{ lastEvent.scan_type }}</span>
+                  <span class="meta-val mono">{{ latestEvent.scan_type }}</span>
                 </div>
                 <div class="enrich-item">
                   <span class="meta-label">Ports Scanned</span>
-                  <span class="meta-val mono">{{ lastEvent.ports_scanned?.length }} ports</span>
+                  <span class="meta-val mono">{{ latestEvent.ports_scanned?.length }} ports</span>
                 </div>
                 <div class="enrich-item full-width">
                   <span class="meta-label">Port Range</span>
-                  <span class="meta-val mono">{{ lastEvent.ports_scanned?.[0] }}–{{ lastEvent.ports_scanned?.[lastEvent.ports_scanned!.length - 1] }}</span>
+                  <span class="meta-val mono">{{ latestEvent.ports_scanned?.[0] }}–{{ latestEvent.ports_scanned?.[latestEvent.ports_scanned!.length - 1] }}</span>
                 </div>
               }
-              @if (lastEvent.attack_type === 'Malware') {
+              @if (latestEvent.attack_type === 'Malware') {
                 <div class="enrich-item">
                   <span class="meta-label">Family</span>
-                  <span class="meta-val mono">{{ lastEvent.family }}</span>
+                  <span class="meta-val mono">{{ latestEvent.family }}</span>
                 </div>
                 <div class="enrich-item">
                   <span class="meta-label">C2 Domain</span>
-                  <span class="meta-val mono">{{ lastEvent.c2_domain }}</span>
+                  <span class="meta-val mono">{{ latestEvent.c2_domain }}</span>
                 </div>
                 <div class="enrich-item full-width">
                   <span class="meta-label">Hash (MD5)</span>
-                  <span class="meta-val mono hash-val">{{ lastEvent.hash }}</span>
+                  <span class="meta-val mono hash-val">{{ latestEvent.hash }}</span>
                 </div>
               }
             </div>
