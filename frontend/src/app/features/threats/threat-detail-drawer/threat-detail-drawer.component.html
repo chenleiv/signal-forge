@@ -287,7 +287,7 @@
       @if (relatedIps().length > 0) {
         <div class="section">
           <button class="section-toggle" (click)="relatedOpen.update(v => !v)">
-            <span class="section-title">RELATED THREATS ({{ relatedIps().length }})</span>
+            <span class="section-title">SHARED ATTACK TYPES ({{ relatedIps().length }})</span>
             <span class="toggle-chevron" [class.open]="relatedOpen()">›</span>
           </button>
           @if (relatedOpen()) {
