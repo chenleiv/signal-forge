@@ -77,6 +77,18 @@ export class AlertDetailDrawerComponent {
 
   close() { this.closed.emit(); }
 
+  /** Open the alert's source IP in Threat Intelligence. */
+  investigateIp() {
+    const ip = this.alert()?.ip;
+    if (ip) this.router.navigate(['/threats'], { queryParams: { ip } });
+  }
+
+  /** Run a hunt over the stored events of the alert's source IP. */
+  huntIp() {
+    const ip = this.alert()?.ip;
+    if (ip) this.router.navigate(['/hunting'], { queryParams: { ip } });
+  }
+
   createCase() {
     const a = this.alert();
     if (!a) return;
