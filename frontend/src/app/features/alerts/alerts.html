@@ -21,7 +21,7 @@
         <span class="metric-icon">⏱</span>
         <div class="metric-body">
           <span class="metric-value">{{ summaryMetrics()!.mttr_min }}m</span>
-          <span class="metric-label">Avg MTTR</span>
+          <span class="metric-label">Avg time to ack</span>
         </div>
       </div>
       <div class="metric-chip">
@@ -56,6 +56,8 @@
         </button>
         <button class="filter-btn" [class.active]="statusFilter() === 'acknowledged'"
                 (click)="statusFilter.set('acknowledged')">Acknowledged</button>
+        <button class="filter-btn" [class.active]="statusFilter() === 'dismissed'"
+                (click)="showDismissed()">Dismissed</button>
       </div>
 
       <div class="filter-section">
@@ -138,6 +140,8 @@
                 } @else if (alert.status === 'acknowledged') {
                   <span class="ack-indicator">✓ Acknowledged</span>
                   <button class="act-btn act-dismiss" (click)="dismiss(alert.id, $event)">Dismiss</button>
+                } @else if (alert.status === 'dismissed') {
+                  <span class="ack-indicator dismissed-indicator">Dismissed</span>
                 }
               </div>
             </div>

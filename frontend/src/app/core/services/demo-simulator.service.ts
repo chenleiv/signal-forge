@@ -153,14 +153,15 @@ export class DemoSimulatorService {
 
   // ── Reads: apply the local overlay to server data ─────────
 
-  overlay(path: string, body: unknown): unknown {
+  /** includeDismissed: the request asked for dismissed alerts too
+   *  (include_dismissed=true), so alerts dismissed here are kept, marked. */
+  overlay(path: string, body: unknown, includeDismissed = false): unknown {
     let p: RegExpMatchArray | null;
 
     if (path === '/api/alerts' && Array.isArray(body)) {
       (body as ThreatAlert[]).forEach(a => this.seenAlerts.set(a.id, a));
-      return (body as ThreatAlert[])
-        .map(a => ({ ...a, ...this.alertPatches.get(a.id) }))
-        .filter(a => a.status !== 'dismissed');
+      const alerts = (body as ThreatAlert[]).map(a => ({ ...a, ...this.alertPatches.get(a.id) }));
+      return includeDismissed ? alerts : alerts.filter(a => a.status !== 'dismissed');
     }
 
     if (path === '/api/users' && Array.isArray(body)) {

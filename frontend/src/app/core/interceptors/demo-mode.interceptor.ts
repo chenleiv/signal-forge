@@ -39,7 +39,7 @@ export const demoModeInterceptor: HttpInterceptorFn = (req, next) => {
   return next(req).pipe(
     map(event =>
       demo.enabled() && req.method === 'GET' && event instanceof HttpResponse
-        ? event.clone({ body: sim.overlay(path, event.body) })
+        ? event.clone({ body: sim.overlay(path, event.body, req.params.get('include_dismissed') === 'true') })
         : event,
     ),
     catchError((err: HttpErrorResponse) => {
