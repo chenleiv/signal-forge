@@ -142,7 +142,7 @@
     <div class="section">
       <span class="section-title">TIMELINE</span>
       <div class="timeline">
-        @for (entry of timeline(); track entry.at) {
+        @for (entry of timeline(); track $index) {
           <div class="tl-item">
             <div class="tl-dot tl-{{ entry.type }}"></div>
             <div class="tl-content">
