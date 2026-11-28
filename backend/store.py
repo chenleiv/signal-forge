@@ -280,6 +280,18 @@ def _create_alert(source: str, type: str, severity: str, ip: str | None, message
         + asset_crit * 0.15
         + confidence_score * 0.20
     )
+    # The inputs of risk_score, so the UI can explain it. "simulated" marks a
+    # factor that is not a lookup or a measurement in any mode: the country,
+    # the asset and the confidence are random draws, and the reputation is a
+    # byte of a hash of the address. Only recent_activity counts real stream
+    # events. Same order and weights as the formula above.
+    risk_factors = {
+        "geo":             {"value": geo_risk,          "weight": 0.20, "simulated": True},
+        "recent_activity": {"value": recent_count * 3,  "weight": 0.20, "simulated": False},
+        "reputation":      {"value": ip_rep,            "weight": 0.25, "simulated": True},
+        "asset":           {"value": asset_crit,        "weight": 0.15, "simulated": True},
+        "confidence":      {"value": confidence_score,  "weight": 0.20, "simulated": True},
+    }
 
     alert = {
         "id": alert_id,
@@ -294,6 +306,7 @@ def _create_alert(source: str, type: str, severity: str, ip: str | None, message
         "mitre_technique": mitre_technique,
         "confidence_score": confidence_score,
         "risk_score": risk_score,
+        "risk_factors": risk_factors,
         "message": message,
         "status": "new",
         "created_at": now,

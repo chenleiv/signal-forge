@@ -272,31 +272,39 @@
 }
 
 .risk-factors {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-}
-
-.factor-row {
-  display: flex;
-  align-items: center;
   gap: 6px;
 }
 
+// Name | bar | value | points. The name column wraps, so the row never
+// overflows the drawer at phone width.
+.factor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 24px 48px;
+  align-items: center;
+  gap: 8px;
+}
+
 .factor-name {
-  font-size: 10px;
+  font-size: 11px;
   color: $secondary;
-  width: 120px;
-  flex-shrink: 0;
+  min-width: 0;
+}
+
+.factor-sim {
+  color: $muted;
+  white-space: nowrap;
 }
 
 .factor-bar {
-  flex: 1;
-  height: 3px;
+  height: 4px;
   background: $border;
   border-radius: 2px;
   overflow: hidden;
-  max-width: 80px;
 }
 
 .factor-fill {
@@ -305,6 +313,23 @@
   background: $accent;
   border-radius: 2px;
   max-width: 100%;
+}
+
+.factor-value,
+.factor-points {
+  font-size: 11px;
+  font-family: monospace;
+  text-align: right;
+}
+
+.factor-value { color: $text; }
+.factor-points { color: $secondary; }
+
+.factor-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: $muted;
 }
 
 // ── MITRE ─────────────────────────────────────────────────────
