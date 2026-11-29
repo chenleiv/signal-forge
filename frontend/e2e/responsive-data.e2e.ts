@@ -114,7 +114,11 @@ test('phone: the alerts filters wrap above the list and the metrics fit', async 
   expect(await overflowX(page, '.filter-panel')).toBeLessThanOrEqual(0);
 
   // Chips: at least 32px tall, with a clear gap between neighbours on a line.
-  const chips = await page.locator('.filter-panel .filter-section').nth(1).locator('.filter-btn').all();
+  // The Severity chips, found by their label so the section order does not matter.
+  const severity = page.locator('.filter-panel .filter-section')
+    .filter({ has: page.locator('.filter-label', { hasText: 'SEVERITY' }) });
+  const chips = await severity.locator('.filter-btn').all();
+  expect(chips.length).toBe(5);
   const rects = await Promise.all(chips.map(async c => (await c.boundingBox())!));
   for (const r of rects) {
     expect(r.height).toBeGreaterThanOrEqual(32);

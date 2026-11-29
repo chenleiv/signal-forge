@@ -51,9 +51,10 @@ Tests: `alerts.dismissed.spec.ts` changed with owner approval (its Dismissed
 and All buttons are gone): it clicks the Closed and Main tabs, and the first
 view lists new alerts only. New `alerts.tabs.spec.ts` and
 `frontend/e2e/alerts-tabs.e2e.ts` (tab heights measured after the cards'
-entry animations end). `responsive-data.e2e.ts` is unchanged: its phone
-chip check takes the second filter section, which is now Source, not
-Severity.
+entry animations end). `responsive-data.e2e.ts` changed with owner
+approval: its phone chip check took the second filter section, which became
+Source when STATUS was removed; it now finds the Severity section by its
+label.
 
 ---
 
