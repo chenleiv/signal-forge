@@ -233,7 +233,8 @@ export interface AlertTimelineEntry {
 export interface AlertSummaryMetrics {
   active_threats: number;
   critical_alerts: number;
-  mttr_min: number;
+  /** Mean minutes from creation to acknowledgment; null when none is acknowledged. */
+  mttr_min: number | null;
   top_attack_type: string;
   blocked_indicators: number;
 }
