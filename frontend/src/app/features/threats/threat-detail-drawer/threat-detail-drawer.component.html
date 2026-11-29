@@ -92,7 +92,8 @@
             </div>
             <div class="meta-row">
               <span class="meta-label">Events</span>
-              <span class="meta-val">{{ history()?.events?.length ?? 0 }}</span>
+              <!-- All stored events; the raw events table below lists the newest 50. -->
+              <span class="meta-val">{{ history()?.total_events ?? history()?.events?.length ?? 0 }}</span>
             </div>
             <div class="meta-row">
               <span class="meta-label">Regions</span>

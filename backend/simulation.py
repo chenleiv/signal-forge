@@ -15,7 +15,7 @@ from constants import (
     _SERVICES, _PROTOCOLS, _SCAN_TYPES, _ENDPOINTS,
 )
 from db_ops import db_get_threat_feed_snapshot, db_save_threat_feed_snapshot
-from simulated_pool import SIMULATED_GEO, SIMULATED_IPS
+from simulated_pool import SIMULATED_GEO, SIMULATED_IPS, is_simulated_ip, simulated_region
 from store import _ip_coords, is_public_ip, record_backfill
 
 ABUSEIPDB_API_KEY = os.environ.get("ABUSEIPDB_API_KEY", "")
@@ -307,7 +307,10 @@ def generate_threat() -> dict:
     level, lo, hi, _ = random.choices(_SEVERITY_BANDS, weights=[b[3] for b in _SEVERITY_BANDS], k=1)[0]
     score = random.randint(lo, hi)
     attack_type = random.choice(ATTACK_TYPES)
-    region = random.choice(REGIONS)
+    # A pool address always attacks from its simulated country, so its events,
+    # its alerts and its geolocation agree (and region rules such as "region =
+    # RU" match only addresses placed there). Other addresses: random region.
+    region = simulated_region(ip) if is_simulated_ip(ip) else random.choice(REGIONS)
     event: dict = {
         "ip": ip,
         "score": score,

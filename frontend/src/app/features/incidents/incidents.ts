@@ -15,6 +15,7 @@ import { ActivatedRoute } from '@angular/router';
 import { timer } from 'rxjs';
 import { Incident, SEVERITY_COLORS } from '../../shared/models/threat.models';
 import { ThreatStoreService } from '../../core/services/threat-store.service';
+import { DemoModeService } from '../../core/services/demo-mode.service';
 import { IncidentDetailComponent } from './incident-detail/incident-detail.component';
 import { downloadCsv, downloadJson, downloadMarkdown, downloadPdf } from '../../core/utils/export.utils';
 
@@ -54,6 +55,9 @@ export class Incidents {
   readonly severities = ['critical', 'high', 'medium', 'low'] as const;
   readonly drawer = new DrawerResize(500, 500, 700);
   toast = signal<string | null>(null);
+  /** The incident named in ?id= that the list does not contain, if any. */
+  readonly notFoundId = signal<string | null>(null);
+  readonly demoMode = inject(DemoModeService).enabled;
 
   readonly filtered = computed(() => {
     const search = this.searchText().toLowerCase();
@@ -113,6 +117,8 @@ export class Incidents {
           if (match) {
             this.selected.set(match);
             if (isExisting) this.showToast(`Case ${targetId} already exists — opened existing`);
+          } else {
+            this.notFoundId.set(targetId);
           }
         }
       });
@@ -123,7 +129,11 @@ export class Incidents {
   }
 
   open(inc: Incident) {
+    this.notFoundId.set(null);
     this.selected.set(inc);
+  }
+  dismissNotFound() {
+    this.notFoundId.set(null);
   }
   close() {
     this.selected.set(null);

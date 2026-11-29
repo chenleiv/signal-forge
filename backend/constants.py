@@ -39,6 +39,21 @@ MITRE_MAP: dict[str, list[str]] = {
     "Escalation": ["T1071", "T1496"],
 }
 
+# MITRE ATT&CK names of every technique in MITRE_MAP, sent with the IDs in the
+# AI summary context so the model does not guess what an ID means.
+MITRE_NAMES: dict[str, str] = {
+    "T1046": "Network Service Discovery",
+    "T1059": "Command and Scripting Interpreter",
+    "T1071": "Application Layer Protocol",
+    "T1078": "Valid Accounts",
+    "T1110": "Brute Force",
+    "T1190": "Exploit Public-Facing Application",
+    "T1204": "User Execution",
+    "T1496": "Resource Hijacking",
+    "T1498": "Network Denial of Service",
+    "T1499": "Endpoint Denial of Service",
+}
+
 INCIDENT_TITLES = {
     "SQLi":       "SQL Injection campaign detected",
     "DDoS":       "Distributed Denial of Service attack",

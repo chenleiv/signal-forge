@@ -16,6 +16,86 @@ to anything listed here.
 
 ---
 
+## 2026-11-29 · Honest metrics and one place per simulated address
+
+**Decision.** Four fixes from the live check of the 2026-11-28 changes, one
+commit each:
+- **Avg time to ack** (`backend/routers/alerts.py`): `mttr_min` is `null`
+  when no alert has been acknowledged, and the Alerts page shows "—" with
+  screen reader text "No acknowledged alerts". A real average of 0.0 still
+  shows "0m". In demo mode the value stays "—": acknowledgments are simulated
+  in the browser and never reach the server.
+- **Factor points** (`alert-detail-drawer.component.ts`, `allocatePoints`):
+  whole points per factor by the largest-remainder method, adding up to the
+  server's `risk_score`; ties go to the earlier row; plain rounding per row
+  when the data cannot reach the score. Each row rounded on its own gave 73
+  for a score of 72 on the live demo. The existing factors spec expected
+  `+11 pts` for a row whose fixture adds up to 52 only with `+10`; that one
+  assertion was changed with the owner's approval.
+- **Missing incident** (`features/incidents/incidents.ts`): `/incidents?id=`
+  with an id the list does not contain shows a dismissible alert naming it;
+  in demo mode it adds that demo cases exist only in the browser and are
+  cleared on reload.
+- **One place per simulated address** (`backend/simulated_pool.py`,
+  `simulation.py`, `store.py`): a pool address's events carry the region of
+  its simulated country (`simulated_region`), its alerts carry that country,
+  and `/api/ip/{ip}/geo` returns the same one. Before, each event drew a
+  random region and each alert a random country, so the stored rule
+  "High Score Russia" (`score > 75 AND region = RU`, read from the live demo
+  on 2026-11-29) raised alerts naming Brazil or the United States, and one
+  address listed six regions. Addresses outside the pool keep a random region
+  and their old country logic.
+- **Pool cities**: limited to countries that belong to an event region
+  (`constants.REGIONS`). Singapore, Mumbai, Seoul and Lagos are replaced by
+  Ashburn (US), Saint Petersburg (RU), Shanghai (CN) and Tel Aviv (IL). Owner
+  decision: accept that the map no longer shows those four places and is
+  less spread over Asia and Africa.
+- **Event count** (`routers/ip.py`): `/history` adds `total_events`, and the
+  threat drawer's "Events" shows it; `events` still lists the newest 50.
+- **AI summary context** (`routers/ip.py`, `constants.MITRE_NAMES`): the
+  context sends each technique as `{id, name}` instead of bare IDs, and the
+  prompt asks for those names only, no exact event counts and no attack
+  stages that are not in the data. The model had called T1499 (Endpoint
+  Denial of Service) data exfiltration, and the summary is cached per address
+  while events keep arriving, so a count in it goes stale.
+
+**Reason.** The live demo showed a metric of "0m" for no data, factor points
+that did not add up to the score, a silent empty page for a missing incident,
+and the same address in different countries on different screens. Each one
+undermines the "severity reasoning" and "investigation context" rules in
+`.claude/memory/context.md`.
+
+**Alternatives rejected.**
+- Keeping `mttr_min` a number and adding an acknowledged count: two fields
+  for one fact; `null` is the usual "no data".
+- Computing points on the server: a contract change for a display rule.
+- Extending `REGIONS` with every pool country: it would change the rule and
+  hunting region lists, the frontend region type and the map coordinates.
+- Mapping the four countries outside the regions to the nearest region: an
+  event from Lagos labelled "EU" would be a new contradiction.
+- Adding fields to the AI summary response (event count, time generated):
+  a contract change, and five existing tests assert the exact body.
+- Editing or deleting the "High Score Russia" rule: it is stored data, the
+  demo refuses writes and startup must never change stored data. With
+  consistent regions the rule is correct as written.
+
+**Not verified.** How Groq phrases summaries with the new prompt (no live
+call was made): the model can still be wrong, and cached summaries clear
+only on restart. The banner and the dash on a screen reader. Outside demo
+mode, event regions and alert countries are still random draws, so the
+contradiction remains there (follow-up). The stored rule "Malware Indicator"
+compares `ip = 192.168.0.0/16` with an exact-match operator, so it can never
+fire (0 matches on the live demo); not changed here.
+
+Tests: new `backend/tests/test_alerts_summary_mttr.py`,
+`backend/tests/test_demo_geo_consistency.py`, and frontend
+`alerts.mttr.spec.ts`, `alert-detail-drawer.points-sum.spec.ts`,
+`incidents.not-found.spec.ts`, `threat-detail-drawer.total-events.spec.ts`.
+Changed with the owner's approval: one assertion in
+`alert-detail-drawer.factors.spec.ts` (`+11 pts` to `+10 pts`).
+
+---
+
 ## 2026-11-28 · Analyst workflow fixes: honest risk factors, IP pivot, timeline from stored data
 
 **Decision.** Six small changes from a review of the analyst workflow

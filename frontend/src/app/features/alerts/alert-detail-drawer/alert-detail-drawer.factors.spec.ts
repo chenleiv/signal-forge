@@ -55,7 +55,7 @@ describe('AlertDetailDrawerComponent risk factors', () => {
 
     expect(row(el, 'reputation')!.querySelector('.factor-value')!.textContent!.trim()).toBe('60');
     expect(row(el, 'reputation')!.querySelector('.factor-points')!.textContent!.trim()).toBe('+15 pts');
-    expect(row(el, 'asset')!.querySelector('.factor-points')!.textContent!.trim()).toBe('+11 pts');
+    expect(row(el, 'asset')!.querySelector('.factor-points')!.textContent!.trim()).toBe('+10 pts');
   });
 
   it('draws each bar from the factor value, not from the total score', () => {

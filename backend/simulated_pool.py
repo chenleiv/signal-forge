@@ -23,21 +23,30 @@ SIMULATED_ORG = "Simulated network"
 _FIRST_DOC_ASN, _LAST_DOC_ASN = 64496, 64511
 _SEED = 5737
 
-# (country code, city, latitude, longitude, timezone)
+# (country code, city, latitude, longitude, timezone). Only countries that
+# belong to one of the event regions (constants.REGIONS), so an address's
+# events, alerts and geolocation can all name the same place.
 _CITIES: tuple[tuple[str, str, float, float, str], ...] = (
-    ("US", "Chicago",   41.88,  -87.63, "America/Chicago"),
-    ("DE", "Frankfurt", 50.11,    8.68, "Europe/Berlin"),
-    ("NL", "Amsterdam", 52.37,    4.90, "Europe/Amsterdam"),
-    ("RU", "Moscow",    55.76,   37.62, "Europe/Moscow"),
-    ("CN", "Beijing",   39.90,  116.40, "Asia/Shanghai"),
-    ("BR", "Sao Paulo", -23.55, -46.63, "America/Sao_Paulo"),
-    ("RO", "Bucharest", 44.43,   26.10, "Europe/Bucharest"),
-    ("SG", "Singapore",  1.35,  103.82, "Asia/Singapore"),
-    ("IN", "Mumbai",    19.08,   72.88, "Asia/Kolkata"),
-    ("KR", "Seoul",     37.57,  126.98, "Asia/Seoul"),
-    ("UA", "Kyiv",      50.45,   30.52, "Europe/Kyiv"),
-    ("NG", "Lagos",      6.52,    3.38, "Africa/Lagos"),
+    ("US", "Chicago",          41.88,  -87.63, "America/Chicago"),
+    ("US", "Ashburn",          39.04,  -77.49, "America/New_York"),
+    ("DE", "Frankfurt",        50.11,    8.68, "Europe/Berlin"),
+    ("NL", "Amsterdam",        52.37,    4.90, "Europe/Amsterdam"),
+    ("RO", "Bucharest",        44.43,   26.10, "Europe/Bucharest"),
+    ("UA", "Kyiv",             50.45,   30.52, "Europe/Kyiv"),
+    ("RU", "Moscow",           55.76,   37.62, "Europe/Moscow"),
+    ("RU", "Saint Petersburg", 59.94,   30.31, "Europe/Moscow"),
+    ("CN", "Beijing",          39.90,  116.40, "Asia/Shanghai"),
+    ("CN", "Shanghai",         31.23,  121.47, "Asia/Shanghai"),
+    ("BR", "Sao Paulo",       -23.55,  -46.63, "America/Sao_Paulo"),
+    ("IL", "Tel Aviv",         32.09,   34.78, "Asia/Jerusalem"),
 )
+
+# Event region of each country above. "EU" is the event model's region for
+# Europe outside Russia; the others are the country itself.
+_REGION_OF_COUNTRY: dict[str, str] = {
+    "US": "US", "RU": "RU", "CN": "CN", "BR": "BR", "IL": "IL",
+    "DE": "EU", "NL": "EU", "RO": "EU", "UA": "EU",
+}
 
 
 def _build() -> tuple[dict[str, int], dict[str, dict]]:
@@ -69,3 +78,8 @@ SIMULATED_IPS, SIMULATED_GEO = _build()
 def is_simulated_ip(ip: object) -> bool:
     """True only for an address of the simulated pool."""
     return isinstance(ip, str) and ip in SIMULATED_IPS
+
+
+def simulated_region(ip: str) -> str:
+    """The event region of a pool address, from its simulated country."""
+    return _REGION_OF_COUNTRY[SIMULATED_GEO[ip]["country_code"]]

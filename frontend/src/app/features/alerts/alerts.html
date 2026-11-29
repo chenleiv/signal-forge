@@ -20,7 +20,11 @@
       <div class="metric-chip">
         <span class="metric-icon">⏱</span>
         <div class="metric-body">
-          <span class="metric-value">{{ summaryMetrics()!.mttr_min }}m</span>
+          @if (summaryMetrics()!.mttr_min === null) {
+            <span class="metric-value metric-ack-none"><span aria-hidden="true">—</span><span class="sr-only">No acknowledged alerts</span></span>
+          } @else {
+            <span class="metric-value">{{ summaryMetrics()!.mttr_min }}m</span>
+          }
           <span class="metric-label">Avg time to ack</span>
         </div>
       </div>

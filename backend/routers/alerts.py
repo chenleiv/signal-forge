@@ -43,19 +43,19 @@ async def get_alerts_summary(request: Request, _=Depends(verify_token)):
     active = [a for a in alerts_store if a["status"] != "dismissed"]
     critical_count = sum(1 for a in active if a["severity"] == "critical")
 
-    acked = [a for a in alerts_store if a.get("acknowledged_at")]
-    if acked:
-        deltas: list[float] = []
-        for a in acked:
-            try:
-                created = datetime.fromisoformat(a["created_at"])
-                ack_dt  = datetime.fromisoformat(a["acknowledged_at"])
-                deltas.append((ack_dt - created).total_seconds() / 60)
-            except Exception:
-                pass
-        mttr_min = round(sum(deltas) / len(deltas), 1) if deltas else 0.0
-    else:
-        mttr_min = 0.0
+    # Mean minutes from creation to acknowledgment. None when no alert has
+    # been acknowledged: "no data" must not read as "acknowledged instantly".
+    deltas: list[float] = []
+    for a in alerts_store:
+        if not a.get("acknowledged_at"):
+            continue
+        try:
+            created = datetime.fromisoformat(a["created_at"])
+            ack_dt  = datetime.fromisoformat(a["acknowledged_at"])
+            deltas.append((ack_dt - created).total_seconds() / 60)
+        except Exception:
+            pass
+    mttr_min = round(sum(deltas) / len(deltas), 1) if deltas else None
 
     type_counts = Counter(a["type"] for a in active)
     top_attack = type_counts.most_common(1)[0][0] if type_counts else "None"
