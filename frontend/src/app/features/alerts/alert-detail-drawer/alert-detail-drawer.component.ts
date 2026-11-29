@@ -34,9 +34,31 @@ export interface RiskFactorRow {
   key: RiskFactorKey;
   label: string;
   value: number;
-  /** Points this factor adds to the score: value times weight, rounded. */
+  /** Points this factor adds to the score: value times weight, rounded so
+   *  that the rows add up to the risk score (see allocatePoints). */
   points: number;
   simulated: boolean;
+}
+
+/**
+ * Whole points per factor that add up exactly to `target` (largest-remainder
+ * method): round every share down, then give the missing points one each to
+ * the shares with the largest fractions, ties to the earlier row. The target
+ * is the server's risk score, so how the server rounded does not matter here.
+ * When the shares cannot reach the target (inconsistent data), each share is
+ * rounded on its own instead.
+ */
+export function allocatePoints(shares: number[], target: number): number[] {
+  const floors = shares.map(s => Math.floor(s));
+  const missing = target - floors.reduce((a, b) => a + b, 0);
+  if (!Number.isInteger(missing) || missing < 0 || missing > shares.length) {
+    return shares.map(s => Math.round(s));
+  }
+  const order = shares
+    .map((s, i) => ({ i, frac: s - floors[i] }))
+    .sort((a, b) => b.frac - a.frac || a.i - b.i);
+  for (const { i } of order.slice(0, missing)) floors[i] += 1;
+  return floors;
 }
 
 @Component({
@@ -54,14 +76,15 @@ export class AlertDetailDrawerComponent {
 
   /** The real inputs of the risk score; empty when the server sent none. */
   readonly riskFactors = computed<RiskFactorRow[]>(() => {
-    const factors = this.alert()?.risk_factors;
-    if (!factors) return [];
-    return RISK_FACTORS
-      .filter(({ key }) => factors[key])
-      .map(({ key, label }) => {
-        const f = factors[key];
-        return { key, label, value: f.value, points: Math.round(f.value * f.weight), simulated: f.simulated };
-      });
+    const alert = this.alert();
+    const factors = alert?.risk_factors;
+    if (!alert || !factors) return [];
+    const present = RISK_FACTORS.filter(({ key }) => factors[key]);
+    const points = allocatePoints(present.map(({ key }) => factors[key].value * factors[key].weight), alert.risk_score);
+    return present.map(({ key, label }, i) => {
+      const f = factors[key];
+      return { key, label, value: f.value, points: points[i], simulated: f.simulated };
+    });
   });
   readonly hasSimulatedFactor = computed(() => this.riskFactors().some(f => f.simulated));
 
