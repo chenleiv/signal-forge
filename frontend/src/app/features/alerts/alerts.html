@@ -50,21 +50,6 @@
     <aside class="filter-panel">
 
       <div class="filter-section">
-        <span class="filter-label">STATUS</span>
-        <button class="filter-btn" [class.active]="statusFilter() === 'all'"
-                (click)="statusFilter.set('all')">All</button>
-        <button class="filter-btn" [class.active]="statusFilter() === 'new'"
-                (click)="statusFilter.set('new')">
-          New
-          @if (newCount() > 0) { <span class="inline-badge">{{ newCount() }}</span> }
-        </button>
-        <button class="filter-btn" [class.active]="statusFilter() === 'acknowledged'"
-                (click)="statusFilter.set('acknowledged')">Acknowledged</button>
-        <button class="filter-btn" [class.active]="statusFilter() === 'dismissed'"
-                (click)="showDismissed()">Dismissed</button>
-      </div>
-
-      <div class="filter-section">
         <span class="filter-label">SEVERITY</span>
         @for (sev of severities; track sev) {
           <button class="filter-btn filter-sev-{{ sev }}"
@@ -93,7 +78,26 @@
         <span class="count-badge">{{ filtered().length }} alerts</span>
       </div>
 
-      <div class="alerts-list">
+      <div class="alert-tabs" role="tablist" aria-label="Alert queues">
+        @for (tab of tabs; track tab.id) {
+          <button type="button" class="alert-tab" role="tab"
+                  [id]="'alerts-tab-' + tab.id"
+                  aria-controls="alerts-tabpanel"
+                  [attr.aria-selected]="activeTab() === tab.id"
+                  [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
+                  [class.active]="activeTab() === tab.id"
+                  (click)="selectTab(tab.id)"
+                  (keydown)="onTabKeydown($event)">
+            {{ tab.label }}
+            @if (tabCounts()[tab.id] !== null) {
+              <span class="tab-count">{{ tabCounts()[tab.id] }}</span>
+            }
+          </button>
+        }
+      </div>
+
+      <div class="alerts-list" id="alerts-tabpanel" role="tabpanel"
+           [attr.aria-labelledby]="'alerts-tab-' + activeTab()">
         @if (loading()) {
           @for (i of [1,2,3,4,5]; track i) {
             <div class="alert-card sk-card">

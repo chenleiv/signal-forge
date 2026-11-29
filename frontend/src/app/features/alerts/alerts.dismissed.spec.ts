@@ -53,8 +53,8 @@ describe('Alerts: acknowledgment label and dismissed alerts', () => {
   const ids = (el: HTMLElement) =>
     [...el.querySelectorAll('.alert-card .alert-message')].map(m => m.textContent!.trim());
 
-  const statusButton = (el: HTMLElement, text: string) =>
-    [...el.querySelectorAll<HTMLButtonElement>('.filter-btn')].find(b => b.textContent!.trim().startsWith(text))!;
+  const statusTab = (el: HTMLElement, text: string) =>
+    [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent!.trim().startsWith(text))!;
 
   it('calls the acknowledgment metric what it measures', () => {
     const el = render().nativeElement as HTMLElement;
@@ -63,12 +63,12 @@ describe('Alerts: acknowledgment label and dismissed alerts', () => {
     expect(labels).not.toContain('Avg MTTR');
   });
 
-  it('lists only dismissed alerts under Dismissed, read-only', () => {
+  it('lists only dismissed alerts under Closed, read-only', () => {
     const fixture = render();
     const el = fixture.nativeElement as HTMLElement;
-    expect(ids(el)).toEqual(['alert ALT-1', 'alert ALT-2']);
+    expect(ids(el)).toEqual(['alert ALT-1']);
 
-    statusButton(el, 'Dismissed').click();
+    statusTab(el, 'Closed').click();
     fixture.detectChanges();
 
     expect(fetchAlerts).toHaveBeenLastCalledWith({ includeDismissed: true });
@@ -80,18 +80,18 @@ describe('Alerts: acknowledgment label and dismissed alerts', () => {
 
   it('leaves the shared alert list without dismissed alerts', () => {
     const fixture = render();
-    statusButton(fixture.nativeElement, 'Dismissed').click();
+    statusTab(fixture.nativeElement, 'Closed').click();
     fixture.detectChanges();
     expect(alerts().map(a => a.id)).toEqual(['ALT-1', 'ALT-2']);
   });
 
-  it('returns to active alerts from the All filter', () => {
+  it('returns to active alerts from the Main tab', () => {
     const fixture = render();
     const el = fixture.nativeElement as HTMLElement;
-    statusButton(el, 'Dismissed').click();
+    statusTab(el, 'Closed').click();
     fixture.detectChanges();
-    statusButton(el, 'All').click();
+    statusTab(el, 'Main').click();
     fixture.detectChanges();
-    expect(ids(el)).toEqual(['alert ALT-1', 'alert ALT-2']);
+    expect(ids(el)).toEqual(['alert ALT-1']);
   });
 });
