@@ -43,7 +43,7 @@
 }
 
 .metric-value {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   color: $text;
   white-space: nowrap;
@@ -99,12 +99,13 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-height: 32px;
   padding: 6px 10px;
   border-radius: 4px;
   border: 1px solid transparent;
   background: transparent;
   color: $secondary;
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
   text-align: left;
   transition: all 0.12s;
@@ -127,9 +128,9 @@
   margin-left: auto;
   background: $sev-critical;
   color: $on-sev;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 8px;
   min-width: 14px;
   text-align: center;
@@ -160,7 +161,7 @@
 }
 
 .count-badge {
-  font-size: 11px;
+  font-size: 12px;
   color: $secondary;
   background: $border;
   padding: 2px 8px;
@@ -170,10 +171,10 @@
 .alerts-list {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 24px;
+  padding: 16px 24px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   scrollbar-width: thin;
   scrollbar-color: $border transparent;
 }
@@ -184,10 +185,10 @@
   border: 1px solid $border;
   border-left: 3px solid var(--sev-color, #{$sev-low-fill});
   border-radius: 6px;
-  padding: 12px 16px;
+  padding: 14px 18px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   background: var(--c-panel);
   animation: slideIn 0.2s ease-out;
   cursor: pointer;
@@ -234,55 +235,60 @@
 }
 
 .alert-type {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: $text;
 }
 
 .alert-ip {
-  font-size: 11px;
+  font-size: 12px;
   font-family: monospace;
   color: $secondary;
 }
 
 .risk-score-badge {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  padding: 1px 6px;
+  padding: 2px 8px;
   border-radius: 3px;
 }
 
 .alert-time {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: $secondary;
 }
 
 .card-bottom {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   align-items: flex-start;
 }
 
 .alert-message {
-  font-size: 12px;
+  font-size: 13px;
   color: $secondary;
-  line-height: 1.4;
+  line-height: 1.5;
 }
 
 .alert-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
+// 32px buttons, the same minimum as the filter chips; 44px on touch
+// screens (tablet and below, see the media query).
 .act-btn {
-  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 3px;
+  padding: 0 14px;
+  border-radius: 4px;
   border: 1px solid $border;
   background: transparent;
   color: $secondary;
@@ -294,8 +300,15 @@
   &.act-case:hover { color: $accent; border-color: $accent; }
 }
 
-.ack-indicator  { font-size: 10px; font-weight: 600; color: $secondary; }
-.case-indicator { font-size: 10px; font-weight: 600; color: $accent; }
+.ack-indicator  { font-size: 12px; font-weight: 600; color: $secondary; }
+.case-indicator {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 12px;
+  font-weight: 600;
+  color: $accent;
+}
 
 .sk-card { pointer-events: none; }
 
@@ -330,6 +343,12 @@
     z-index: 20;
     max-width: 90%;
     box-shadow: -8px 0 32px rgba(0, 0, 0, 0.55);
+  }
+
+  // Touch screens: card actions reach 44px.
+  .act-btn,
+  .case-indicator {
+    min-height: 44px;
   }
 }
 
