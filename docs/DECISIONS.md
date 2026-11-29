@@ -16,6 +16,56 @@ to anything listed here.
 
 ---
 
+## 2026-11-29 · Alerts page: minimum text sizes and 32px actions
+
+**Decision.** First step of the analyst workflow upgrade (tabs, Take, Close
+with a verdict follow in later PRs). In `features/alerts/alerts.scss`:
+- Card text is at least 12px: the alert type 14px, the message 13px with
+  1.5 line height, IP, risk score, time and indicators 12px. Uppercase labels
+  (filter section labels, metric labels, source chips) stay 10px.
+- Card actions (`.act-btn`, the case link) and the filter chips are at least
+  32px tall on every screen, the same minimum as the phone chips; card
+  actions are 44px at `$tablet` and below.
+- More space: card padding 14px 18px, 12px between cards, 8px between
+  actions. The loading skeleton's action placeholders match the new size.
+
+**Reason.** Card actions were about 20px tall with 10px text, below the
+24px WCAG 2.2 AA target size and hard to hit; most card text was 10 to 12px.
+
+**Alternatives rejected.**
+- A comfortable/compact density toggle: left out for now (owner decision);
+  the new minimums apply to every view.
+- A 44px invisible hit area (`::after`) instead of taller buttons on touch
+  screens: the actions sit 8px apart in a wrapping row, so the hit areas
+  would overlap the next button.
+
+**Not verified.** How the taller cards feel with a full list of 100 alerts
+(fewer cards fit on one screen); screen reader output is unchanged.
+
+Tests: new `frontend/e2e/alerts-sizing.e2e.ts` (font sizes and heights on
+phone, tablet and desktop). It stubs the alert data, `/api/stats`, the
+stream ticket and the socket, so it uses none of the per-IP limits. No
+existing test changed.
+
+**Follow-up: the spec measures at rest.** CI (tablet) measured a card action
+at 43.999969482421875px. Same cause as "Console input touch-target test
+measures at rest": cards enter with `slideIn` (`translateY(-6px)` to `0`,
+0.2s), the spec measured during it, and Chromium's float math on the
+transformed box put the height one float32 step short (2^-15, the button
+was at y = 286.5). No ancestor of the cards animates or transforms. The spec
+now waits for each card's own animations to finish (each `finished` with a
+`catch`) before it measures; the thresholds stay `>= 44` and `>= 32` with no
+tolerance, and no style changed. Evidence (local Chromium, temporary tests
+not committed): with the animation paused at 0 to 200ms in 0.5ms steps,
+tablet gave 43.999969482421875 (45 of 1,604 samples), phone
+43.99993896484375 (42), desktop always 32; at rest always 44 and 32. Filter
+chips have no transform above them and were always exactly 32. Held at
+13.5ms, the old check failed with 43.999969482421875; the new wait did not
+return while held and measured 44 after the slide ended. With no animation
+the wait returned in 3ms. Tablet with `--repeat-each=30`: 60 of 60 passed.
+
+---
+
 ## 2026-11-29 · Honest metrics and one place per simulated address
 
 **Decision.** Four fixes from the live check of the 2026-11-28 changes, one
