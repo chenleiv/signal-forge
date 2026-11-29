@@ -9,7 +9,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from starlette.requests import Request
 
-from constants import GEO_DATA, MITRE_MAP
+from constants import GEO_DATA, MITRE_MAP, MITRE_NAMES
 from rate_limit import (
     AI_SUMMARY_GLOBAL, AI_SUMMARY_PER_USER_IP, GEO_PER_USER_IP, GLOBAL_KEY,
     HISTORY_PER_USER_IP, KeyedLimit, limiter, user_ip_key,
@@ -138,6 +138,8 @@ async def get_ip_history(
         "score": int(avg),
         "threat_level": _score_to_level(avg),
         "events": list(reversed(events))[:50],
+        # All stored events; "events" holds only the newest 50.
+        "total_events": len(events),
         "regions": regions,
         "mitre_tags": mitre_tags,
         **enrichment,
@@ -168,7 +170,12 @@ async def get_ip_ai_summary(
         "max_score": max((e["score"] for e in events), default=0),
         "attack_types": list({e["attack_type"] for e in events}),
         "regions": list({e["region"] for e in events}),
-        "mitre_tags": list({t for e in events for t in MITRE_MAP.get(e["attack_type"], [])}),
+        # IDs with their official names: given bare IDs the model guessed
+        # (T1499, Endpoint Denial of Service, was called data exfiltration).
+        "mitre_techniques": [
+            {"id": t, "name": MITRE_NAMES.get(t, "Unknown technique")}
+            for t in sorted({t for e in events for t in MITRE_MAP.get(e["attack_type"], [])})
+        ],
     }
     try:
         from groq import AsyncGroq
@@ -181,7 +188,15 @@ async def get_ip_ai_summary(
             # room in the budget for the actual answer.
             reasoning_effort="low",
             max_tokens=500,
-            messages=[{"role": "user", "content": f"You are a SOC analyst. Write a 2-sentence threat intelligence summary for this IP activity: {json.dumps(context)}. Be specific and technical."}],
+            # The summary is cached while events keep arriving, so it must not
+            # quote counts the page will soon contradict. No braces after the
+            # JSON: tests read the context between the first and last brace.
+            messages=[{"role": "user", "content": (
+                "You are a SOC analyst. Write a 2-sentence threat intelligence summary for this IP activity: "
+                f"{json.dumps(context)}. Be specific and technical. "
+                "Name MITRE techniques only with the names given in mitre_techniques. "
+                "Do not quote exact event counts, and do not describe attack stages or goals that are not in the data."
+            )}],
         )
         summary = (response.choices[0].message.content or "").strip()
         if not summary:

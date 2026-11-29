@@ -19,7 +19,7 @@ from database import AsyncSessionLocal
 from db_ops import db_update_rule
 from users import ROLES, CurrentUser, analyst_usernames, is_session_current, password_problem
 from sessions import is_revoked
-from simulated_pool import is_simulated_ip
+from simulated_pool import SIMULATED_GEO, is_simulated_ip
 
 SECRET_KEY = os.environ.get("JWT_SECRET")
 if not SECRET_KEY:
@@ -259,7 +259,11 @@ def _create_alert(source: str, type: str, severity: str, ip: str | None, message
     confidence_score = rng.randint(55, 98)
     affected_asset = rng.choice(ASSET_NAMES)
 
-    if ip and ip in GEO_DATA:
+    if is_simulated_ip(ip):
+        # The same simulated country /api/ip/{ip}/geo returns for this address.
+        country = SIMULATED_GEO[ip]["country"]
+        country_code = SIMULATED_GEO[ip]["country_code"]
+    elif ip and ip in GEO_DATA:
         country = GEO_DATA[ip].get("country", "Unknown")
         country_code = GEO_DATA[ip].get("country_code", "XX")
     else:
