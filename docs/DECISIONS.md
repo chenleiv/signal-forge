@@ -16,6 +16,39 @@ to anything listed here.
 
 ---
 
+## 2026-11-29 · Alerts page: minimum text sizes and 32px actions
+
+**Decision.** First step of the analyst workflow upgrade (tabs, Take, Close
+with a verdict follow in later PRs). In `features/alerts/alerts.scss`:
+- Card text is at least 12px: the alert type 14px, the message 13px with
+  1.5 line height, IP, risk score, time and indicators 12px. Uppercase labels
+  (filter section labels, metric labels, source chips) stay 10px.
+- Card actions (`.act-btn`, the case link) and the filter chips are at least
+  32px tall on every screen, the same minimum as the phone chips; card
+  actions are 44px at `$tablet` and below.
+- More space: card padding 14px 18px, 12px between cards, 8px between
+  actions. The loading skeleton's action placeholders match the new size.
+
+**Reason.** Card actions were about 20px tall with 10px text, below the
+24px WCAG 2.2 AA target size and hard to hit; most card text was 10 to 12px.
+
+**Alternatives rejected.**
+- A comfortable/compact density toggle: left out for now (owner decision);
+  the new minimums apply to every view.
+- A 44px invisible hit area (`::after`) instead of taller buttons on touch
+  screens: the actions sit 8px apart in a wrapping row, so the hit areas
+  would overlap the next button.
+
+**Not verified.** How the taller cards feel with a full list of 100 alerts
+(fewer cards fit on one screen); screen reader output is unchanged.
+
+Tests: new `frontend/e2e/alerts-sizing.e2e.ts` (font sizes and heights on
+phone, tablet and desktop). It stubs the alert data, `/api/stats`, the
+stream ticket and the socket, so it uses none of the per-IP limits. No
+existing test changed.
+
+---
+
 ## 2026-11-29 · Honest metrics and one place per simulated address
 
 **Decision.** Four fixes from the live check of the 2026-11-28 changes, one
