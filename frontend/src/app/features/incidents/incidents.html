@@ -14,6 +14,18 @@
     <app-export-menu (csv)="exportCsv()" (pdf)="exportPdf()" (json)="exportJson()" (markdown)="exportMarkdown()" />
   </div>
 
+  @if (notFoundId(); as missingId) {
+    <div class="not-found" role="alert">
+      <p class="not-found-text">
+        Incident <span class="mono">{{ missingId }}</span> not found.
+        @if (demoMode()) {
+          Demo cases exist only in your browser and are cleared on reload.
+        }
+      </p>
+      <button type="button" class="not-found-close" (click)="dismissNotFound()" aria-label="Dismiss message">×</button>
+    </div>
+  }
+
   <div class="table-wrap h-scroll">
     <table class="inc-table">
       <thead>
