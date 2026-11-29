@@ -47,6 +47,23 @@ phone, tablet and desktop). It stubs the alert data, `/api/stats`, the
 stream ticket and the socket, so it uses none of the per-IP limits. No
 existing test changed.
 
+**Follow-up: the spec measures at rest.** CI (tablet) measured a card action
+at 43.999969482421875px. Same cause as "Console input touch-target test
+measures at rest": cards enter with `slideIn` (`translateY(-6px)` to `0`,
+0.2s), the spec measured during it, and Chromium's float math on the
+transformed box put the height one float32 step short (2^-15, the button
+was at y = 286.5). No ancestor of the cards animates or transforms. The spec
+now waits for each card's own animations to finish (each `finished` with a
+`catch`) before it measures; the thresholds stay `>= 44` and `>= 32` with no
+tolerance, and no style changed. Evidence (local Chromium, temporary tests
+not committed): with the animation paused at 0 to 200ms in 0.5ms steps,
+tablet gave 43.999969482421875 (45 of 1,604 samples), phone
+43.99993896484375 (42), desktop always 32; at rest always 44 and 32. Filter
+chips have no transform above them and were always exactly 32. Held at
+13.5ms, the old check failed with 43.999969482421875; the new wait did not
+return while held and measured 44 after the slide ended. With no animation
+the wait returned in 3ms. Tablet with `--repeat-each=30`: 60 of 60 passed.
+
 ---
 
 ## 2026-11-29 · Honest metrics and one place per simulated address

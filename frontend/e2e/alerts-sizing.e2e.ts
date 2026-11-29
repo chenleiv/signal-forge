@@ -57,10 +57,20 @@ async function stubPage(page: Page) {
   });
 }
 
+/** Cards enter with `slideIn` (a translateY). Playwright reads boxes from the
+ *  transformed quad, and mid-slide Chromium's float math can put a 44px button
+ *  one float32 step short (43.999969482421875 on CI, tablet). Wait until each
+ *  card's own animations end; a cancelled one counts as ended. Only the
+ *  cards' own animations: the topbar pulses never finish. */
+const cardsAtRest = (page: Page) =>
+  page.locator('.alert-card:not(.sk-card)').evaluateAll(cards =>
+    Promise.all(cards.flatMap(c => c.getAnimations().map(a => a.finished.catch(() => undefined)))));
+
 async function openAlerts(page: Page) {
   await stubPage(page);
   await page.goto('/alerts');
   await page.locator('.alert-card:not(.sk-card)').first().waitFor();
+  await cardsAtRest(page);
 }
 
 const fontSize = (page: Page, selector: string) =>
