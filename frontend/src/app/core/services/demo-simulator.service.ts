@@ -5,6 +5,7 @@ import { AuthService } from './auth';
 import {
   Decision,
   canChangeAlert,
+  checkAlertPatchBody,
   canManageConfiguration,
   canCreateUser,
   canDeleteHunt,
@@ -14,6 +15,7 @@ import {
   canWorkOnIncident,
 } from '../auth/permissions';
 import {
+  AlertVerdict,
   AttackType,
   Incident,
   IncidentNote,
@@ -81,6 +83,10 @@ export class DemoSimulatorService {
       if (hunt) return canDeleteHunt(user, hunt);
     }
     if ((p = path.match(/^\/api\/alerts\/([^/]+)$/)) && m === 'PATCH') {
+      // The server validates the body (422) before the route checks the
+      // caller and the alert (403, 409).
+      const shape = checkAlertPatchBody(body);
+      if (!shape.allowed) return shape;
       const alert = this.currentAlert(p[1]);
       if (alert) return canChangeAlert(user, alert);
     }
@@ -108,7 +114,8 @@ export class DemoSimulatorService {
     }
 
     if ((p = path.match(/^\/api\/alerts\/([^/]+)$/)) && m === 'PATCH') {
-      // Same effect as the server: dismiss closes; take makes the current
+      // Same effect as the server: close (dismissed) stores the verdict, the
+      // trimmed summary, who closed it and when; take makes the current
       // user the owner (taking your own again changes nothing) and keeps the
       // first take time in acknowledged_at.
       const id = p[1];
@@ -116,7 +123,14 @@ export class DemoSimulatorService {
       const me = this.auth.currentUser()?.username ?? null;
       let patch: Partial<ThreatAlert> = {};
       if (body['status'] === 'dismissed') {
-        patch = { status: 'dismissed' };
+        const summary = typeof body['summary'] === 'string' ? body['summary'].trim() : '';
+        patch = {
+          status: 'dismissed',
+          verdict: (body['verdict'] as AlertVerdict | null | undefined) ?? null,
+          summary: summary || null,
+          closed_by: me,
+          closed_at: this.now(),
+        };
       } else if ((current?.owner ?? null) !== me) {
         const now = this.now();
         patch = { status: 'acknowledged', owner: me, taken_at: now, acknowledged_at: current?.acknowledged_at ?? now };

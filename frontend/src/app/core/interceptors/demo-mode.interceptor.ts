@@ -7,6 +7,11 @@ import { DemoSimulatorService } from '../services/demo-simulator.service';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const PASS_THROUGH_WRITES = new Set(['/auth/login', '/auth/logout']);
 const SIMULATED_LATENCY_MS = 150;
+const STATUS_TEXT: Record<403 | 409 | 422, string> = {
+  403: 'Forbidden',
+  409: 'Conflict',
+  422: 'Unprocessable Content',
+};
 
 /**
  * Demo mode, client side: writes are checked against the permission matrix,
@@ -20,13 +25,14 @@ export const demoModeInterceptor: HttpInterceptorFn = (req, next) => {
 
   if (demo.enabled() && !SAFE_METHODS.has(req.method) && !PASS_THROUGH_WRITES.has(path)) {
     // Same permission matrix as the server: a denied action fails like the
-    // real API would (403, or 409 for a closed alert, + reason), simulated or not.
+    // real API would (403, 409 for a closed alert, or 422 for an invalid
+    // body, + reason), simulated or not.
     const decision = sim.authorize(req, path);
     if (!decision.allowed) {
       demo.showDenied(decision.reason);
       const status = decision.status ?? 403;
       return throwError(() => new HttpErrorResponse({
-        status, statusText: status === 409 ? 'Conflict' : 'Forbidden', url: req.url, error: { detail: decision.reason },
+        status, statusText: STATUS_TEXT[status], url: req.url, error: { detail: decision.reason },
       }));
     }
     const result = sim.simulate(req, path);

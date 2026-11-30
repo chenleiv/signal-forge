@@ -1,4 +1,12 @@
-import { Incident, SavedHunt, ThreatAlert, UserRole, UserSummary } from '../../shared/models/threat.models';
+import {
+  ALERT_SUMMARY_MAX,
+  ALERT_VERDICTS,
+  Incident,
+  SavedHunt,
+  ThreatAlert,
+  UserRole,
+  UserSummary,
+} from '../../shared/models/threat.models';
 
 /**
  * Client-side mirror of backend/authz.py, used by the UI and the demo
@@ -8,8 +16,9 @@ import { Incident, SavedHunt, ThreatAlert, UserRole, UserSummary } from '../../s
 
 export type CurrentUser = UserSummary;
 
-/** A denial is a 403 unless `status` says otherwise (409: a state conflict). */
-export type Decision = { allowed: true } | { allowed: false; reason: string; status?: 409 };
+/** A denial is a 403 unless `status` says otherwise (409: a state conflict;
+ *  422: an invalid body, the demo's mirror of the server's validation). */
+export type Decision = { allowed: true } | { allowed: false; reason: string; status?: 409 | 422 };
 
 export const DENY_REASONS = {
   notAuthenticated: 'Not authenticated',
@@ -156,7 +165,7 @@ export function canDeleteHunt(user: CurrentUser | null, hunt: Pick<SavedHunt, 'c
 }
 
 /**
- * PATCH /api/alerts/{id}, take or dismiss (backend: check_alert_patch). A
+ * PATCH /api/alerts/{id}, take or close (backend: check_alert_patch). A
  * dismissed alert is closed (409). An alert nobody owns, or the caller's
  * own: anyone. Someone else's: only a manager or an admin.
  */
@@ -166,6 +175,50 @@ export function canChangeAlert(user: CurrentUser | null, alert: Pick<ThreatAlert
   const owner = alert.owner ?? null;
   if (owner === null || owner === user.username || isLead(user)) return ALLOW;
   return deny(DENY_REASONS.alertOwner);
+}
+
+const ALERT_SUMMARY_RAW_MAX = 1000;
+/** C0 and C1 control characters (Unicode category Cc), and the bidi
+ *  overrides and isolates (backend: schemas._BIDI_CONTROLS). */
+const isForbiddenInSummary = (ch: string): boolean => {
+  const c = ch.codePointAt(0)!;
+  return c <= 0x1f || (c >= 0x7f && c <= 0x9f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
+};
+
+/** Characters as the server counts them: code points, not UTF-16 units. */
+export const summaryLength = (text: string): number => [...text].length;
+
+/** Why a close summary (already trimmed) is refused, or null. */
+export function alertSummaryProblem(summary: string): string | null {
+  if (summaryLength(summary) > ALERT_SUMMARY_MAX) return `summary is limited to ${ALERT_SUMMARY_MAX} characters`;
+  if ([...summary].some(isForbiddenInSummary)) return 'summary cannot contain control characters';
+  return null;
+}
+
+/**
+ * The shape of a PATCH /api/alerts/{id} body (backend: schemas.AlertPatch):
+ * a verdict and a summary only with status dismissed, a known verdict, and
+ * a summary within the limit. A denial here is a 422, as on the server.
+ */
+export function checkAlertPatchBody(body: Record<string, unknown>): Decision {
+  const invalid = (reason: string): Decision => ({ allowed: false, reason, status: 422 });
+  const { status, verdict, summary } = body;
+  if (status !== 'acknowledged' && status !== 'dismissed') return invalid('status must be acknowledged or dismissed');
+  const hasVerdict = verdict !== undefined && verdict !== null;
+  const hasSummary = summary !== undefined && summary !== null;
+  if (status !== 'dismissed' && (hasVerdict || hasSummary)) {
+    return invalid('verdict and summary are allowed only with status dismissed');
+  }
+  if (hasVerdict && !(ALERT_VERDICTS as readonly unknown[]).includes(verdict)) {
+    return invalid('verdict must be one of: true_positive, false_positive, benign');
+  }
+  if (hasSummary) {
+    if (typeof summary !== 'string') return invalid('summary must be a string');
+    if (summary.length > ALERT_SUMMARY_RAW_MAX) return invalid(`summary is limited to ${ALERT_SUMMARY_MAX} characters`);
+    const problem = alertSummaryProblem(summary.trim());
+    if (problem) return invalid(problem);
+  }
+  return ALLOW;
 }
 
 /** Detection rules and behavioral settings. */
