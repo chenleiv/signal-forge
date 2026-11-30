@@ -61,7 +61,7 @@ describe('Alerts: Take with an owner, Mine and All', () => {
             active_threats: 4, critical_alerts: 0, mttr_min: 5, top_attack_type: 'RepeatedIP', blocked_indicators: 0,
           }),
           takeAlert: (id: string) => takeAlert(id),
-          dismissAlert: (id: string) => of({ ...makeAlert(id, 'dismissed') }),
+          closeAlert: (id: string) => of({ ...makeAlert(id, 'dismissed') }),
         } },
       ],
     });
