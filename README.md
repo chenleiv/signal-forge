@@ -16,7 +16,7 @@ The public demo is read-only (every write except login and logout returns `403`)
 - **Threat Intelligence** — IP index with split-view detail panel, MITRE ATT&CK tags, event timeline, and AbuseIPDB enrichment (outside demo mode)
 - **AI Analysis** — per-IP threat summaries generated through the Groq API, displayed inline in the detail panel
 - **Incidents** — incident log with split-view details, status tracking, response tasks, notes, and ownership (assignee)
-- **Alerts** — live alert feed with severity filters; acknowledge, dismiss, or open a case from an alert
+- **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), dismiss it, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All)
 - **Detection Rules** — condition-based rules that raise alerts, open incidents, or block IPs
 - **Threat Hunting** — query recent events and save hunts
 - **Command Console** — terminal panel (toggle with `` ` ``) with commands: `help`, `status`, `block ip`, `unblock ip`, `scan`, and `clear` (handled in the browser)
@@ -265,7 +265,7 @@ All endpoints require a session except those marked *public*. Role requirements 
 | PATCH | `/api/incidents/{id}/tasks` | Update completed response tasks | assignee, manager or admin |
 | POST | `/api/incidents/from-ip` | Open a case for an IP (assigned to the creator) | any user |
 | GET | `/api/alerts`, `/api/alerts/summary` | Alerts and metrics | any user |
-| PATCH | `/api/alerts/{id}` | Acknowledge / dismiss | any user |
+| PATCH | `/api/alerts/{id}` | Take (`{"status": "acknowledged"}`, sets `owner` and `taken_at`) / dismiss; `409` on a dismissed alert | any user; someone else's alert: manager or admin |
 | POST | `/api/alerts/{id}/case` | Open a case from an alert (assigned to the creator) | any user |
 | GET | `/api/rules` | Detection rules | any user |
 | POST, PATCH, DELETE | `/api/rules`, `/api/rules/{id}` | Create / edit / toggle / delete rules | admin |
@@ -375,7 +375,8 @@ For the findings, fixes, accepted risks and how to verify them, see [docs/SECURI
 | Take an unassigned incident for themselves | ✓ | ✓ | ✓ |
 | Assign / reassign / unassign any incident | ✗ | ✓ | ✓ |
 | Open a case from an IP or an alert (assigned to the creator) | ✓ | ✓ | ✓ |
-| Acknowledge / dismiss alerts | ✓ | ✓ | ✓ |
+| Take a new alert, dismiss an alert they own or nobody owns | ✓ | ✓ | ✓ |
+| Take over or dismiss an alert someone else owns | ✗ | ✓ | ✓ |
 | Block / unblock IPs, command console, save hunts | ✓ | ✓ | ✓ |
 | Delete a saved hunt | own only | own only | ✓ |
 | Detection rules (create / edit / toggle / delete) | ✗ | ✗ | ✓ |
@@ -543,7 +544,8 @@ SSRF, and demo mode. Security tests are mutation-checked: each check is broken o
 ### Deployment checklist
 
 - Set `JWT_SECRET` (random, at least 32 bytes: `python -c "import secrets; print(secrets.token_urlsafe(48))"`), and either leave demo mode on or set `DEMO_MODE=false` with `ADMIN_PASSWORD`.
-- Run a **single** uvicorn worker (rate-limit counters and WebSocket counts are per process).
+- Run a **single** uvicorn worker (rate-limit counters, WebSocket counts and alerts are per process; two workers
+  could each accept a take of the same alert). Do not set `WEB_CONCURRENCY`: uvicorn reads it as the worker count.
 - Start command: `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT --ws-max-size 8192 --no-proxy-headers`
   (on Render: the API service, Settings → Start Command). Without `--ws-max-size` each WebSocket message may be
   16 MiB. Without `--no-proxy-headers` the client address uvicorn reports is client-chosen (Client IP above).
