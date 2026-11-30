@@ -236,7 +236,7 @@ export interface AlertTimelineEntry {
 export interface AlertSummaryMetrics {
   active_threats: number;
   critical_alerts: number;
-  /** Mean minutes from creation to acknowledgment; null when none is acknowledged. */
+  /** Avg time to take: mean minutes from creation to the first take; null when none is taken. */
   mttr_min: number | null;
   top_attack_type: string;
   blocked_indicators: number;
@@ -270,6 +270,11 @@ export interface ThreatAlert {
   message: string;
   status: AlertStatus;
   created_at: string;
+  /** The first time the alert was taken; a takeover does not change it. */
   acknowledged_at: string | null;
+  /** Username of whoever took the alert; null or missing when nobody has. */
+  owner?: string | null;
+  /** The latest take, including a takeover. */
+  taken_at?: string | null;
   event_timeline: AlertTimelineEntry[];
 }

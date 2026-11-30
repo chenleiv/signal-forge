@@ -1,4 +1,4 @@
-import { Incident, SavedHunt, UserRole, UserSummary } from '../../shared/models/threat.models';
+import { Incident, SavedHunt, ThreatAlert, UserRole, UserSummary } from '../../shared/models/threat.models';
 
 /**
  * Client-side mirror of backend/authz.py, used by the UI and the demo
@@ -8,7 +8,8 @@ import { Incident, SavedHunt, UserRole, UserSummary } from '../../shared/models/
 
 export type CurrentUser = UserSummary;
 
-export type Decision = { allowed: true } | { allowed: false; reason: string };
+/** A denial is a 403 unless `status` says otherwise (409: a state conflict). */
+export type Decision = { allowed: true } | { allowed: false; reason: string; status?: 409 };
 
 export const DENY_REASONS = {
   notAuthenticated: 'Not authenticated',
@@ -20,6 +21,8 @@ export const DENY_REASONS = {
   adminUndeletable: 'The admin account cannot be deleted',
   ownPasswordInSettings: 'Change your own password in Settings (it asks for your current password)',
   huntOwner: "Only the hunt's creator or an admin can delete this hunt",
+  alertOwner: "Only the alert's owner, a manager or an admin can change this alert",
+  alertClosed: 'This alert is closed',
 } as const;
 
 /** Roles that work on and assign any incident (backend: INCIDENT_LEADS). */
@@ -150,6 +153,19 @@ export function canDeleteHunt(user: CurrentUser | null, hunt: Pick<SavedHunt, 'c
   if (user.role === 'admin') return ALLOW;
   const creator = hunt.created_by ?? null;
   return creator !== null && creator === user.username ? ALLOW : deny(DENY_REASONS.huntOwner);
+}
+
+/**
+ * PATCH /api/alerts/{id}, take or dismiss (backend: check_alert_patch). A
+ * dismissed alert is closed (409). An alert nobody owns, or the caller's
+ * own: anyone. Someone else's: only a manager or an admin.
+ */
+export function canChangeAlert(user: CurrentUser | null, alert: Pick<ThreatAlert, 'status' | 'owner'>): Decision {
+  if (!user) return deny(DENY_REASONS.notAuthenticated);
+  if (alert.status === 'dismissed') return { allowed: false, reason: DENY_REASONS.alertClosed, status: 409 };
+  const owner = alert.owner ?? null;
+  if (owner === null || owner === user.username || isLead(user)) return ALLOW;
+  return deny(DENY_REASONS.alertOwner);
 }
 
 /** Detection rules and behavioral settings. */
