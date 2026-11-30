@@ -117,7 +117,7 @@ describe('Alerts: Main, Investigation and Closed tabs', () => {
   it('moves an acknowledged alert from Main to Investigation', () => {
     const fixture = render();
     const el = fixture.nativeElement as HTMLElement;
-    el.querySelector<HTMLButtonElement>('.act-ack')!.click();
+    el.querySelector<HTMLButtonElement>('.act-take')!.click();
     fixture.detectChanges();
     expect(messages(el)).toEqual(['alert ALT-2']);
     expect(count(tab(el, 'Main'))).toBe('1');

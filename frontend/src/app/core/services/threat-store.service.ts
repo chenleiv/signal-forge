@@ -192,7 +192,8 @@ export class ThreatStoreService {
     return this.http.get<AlertSummaryMetrics>('/api/alerts/summary');
   }
 
-  acknowledgeAlert(id: string) {
+  /** Take: the caller becomes the owner. "acknowledged" is the API value. */
+  takeAlert(id: string) {
     return this.http.patch<ThreatAlert>(`/api/alerts/${id}`, { status: 'acknowledged' });
   }
 

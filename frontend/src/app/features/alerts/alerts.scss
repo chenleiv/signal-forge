@@ -203,6 +203,47 @@
   .alert-tab.active & { color: $text; }
 }
 
+// ── Investigation: Mine / All ─────────────────────────────────
+// 32px like the tabs; 44px on touch screens (see $tablet).
+
+.view-toggle {
+  display: flex;
+  gap: 8px;
+  padding: 12px 24px 0;
+  flex-shrink: 0;
+}
+
+.view-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid $border;
+  border-radius: 4px;
+  background: transparent;
+  color: $secondary;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+
+  &:hover { color: $text; border-color: $secondary; }
+
+  &.active {
+    color: $text;
+    border-color: $accent;
+  }
+
+  &.show-all { margin-left: 8px; }
+}
+
+.action-error {
+  margin: 12px 24px 0;
+  font-size: 13px;
+  color: $sev-critical;
+}
+
 .alerts-list {
   flex: 1;
   overflow-y: auto;
@@ -331,11 +372,12 @@
   transition: all 0.12s;
 
   &:hover          { color: $text; border-color: $secondary; }
-  &.act-ack:hover  { color: color-mix(in srgb, $text 85%, transparent); border-color: color-mix(in srgb, $text 30%, transparent); }
+  &.act-take:hover { color: color-mix(in srgb, $text 85%, transparent); border-color: color-mix(in srgb, $text 30%, transparent); }
   &.act-case:hover { color: $accent; border-color: $accent; }
 }
 
-.ack-indicator  { font-size: 12px; font-weight: 600; color: $secondary; }
+.status-indicator { font-size: 12px; font-weight: 600; color: $secondary; }
+.owner-indicator  { color: $text; }
 .case-indicator {
   display: inline-flex;
   align-items: center;
@@ -380,10 +422,11 @@
     box-shadow: -8px 0 32px rgba(0, 0, 0, 0.55);
   }
 
-  // Touch screens: card actions and queue tabs reach 44px.
+  // Touch screens: card actions, queue tabs and Mine/All reach 44px.
   .act-btn,
   .case-indicator,
-  .alert-tab {
+  .alert-tab,
+  .view-btn {
     min-height: 44px;
   }
 }
@@ -454,6 +497,14 @@
 
   .alert-tabs {
     padding: 0 12px;
+  }
+
+  .view-toggle {
+    padding: 10px 12px 0;
+  }
+
+  .action-error {
+    margin: 10px 12px 0;
   }
 
   .alerts-list {

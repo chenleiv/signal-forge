@@ -11,7 +11,10 @@ import { DrawerResize } from '../../shared/ui/drawer-resize';
 import { TitleCasePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ThreatStoreService } from '../../core/services/threat-store.service';
+import { AuthService } from '../../core/services/auth';
+import { canChangeAlert } from '../../core/auth/permissions';
 import {
   AlertStatus,
   AlertSummaryMetrics,
@@ -29,6 +32,9 @@ type SevFilter = 'all' | 'critical' | 'high' | 'medium' | 'low';
 /** Work queues over the existing statuses: Main = new,
  *  Investigation = acknowledged, Closed = dismissed. */
 export type AlertTab = 'main' | 'investigation' | 'closed';
+
+/** The Investigation tab: alerts the current user owns, or everyone's. */
+export type InvestigationView = 'mine' | 'all';
 
 const TAB_STATUS: Record<AlertTab, AlertStatus> = {
   main: 'new',
@@ -64,10 +70,16 @@ const DRAWER_MAX = 700;
 })
 export class Alerts implements OnInit {
   private store      = inject(ThreatStoreService);
+  private auth       = inject(AuthService);
   private destroyRef = inject(DestroyRef);
   readonly drawer = new DrawerResize(420, DRAWER_MIN, DRAWER_MAX);
 
   readonly activeTab    = signal<AlertTab>('main');
+  /** Starts on Mine each time the page opens; not saved. */
+  readonly investigationView = signal<InvestigationView>('mine');
+  /** The server's reason when a take or dismiss is refused (403 or 409). */
+  readonly actionError = signal<string | null>(null);
+  readonly me = computed(() => this.auth.currentUser()?.username ?? null);
   readonly sevFilter    = signal<SevFilter>('all');
   readonly sourceFilter = signal<DetectionSource | 'all'>('all');
   readonly caseMap      = signal<Record<string, string>>({});
@@ -105,14 +117,36 @@ export class Alerts implements OnInit {
     };
   });
 
+  /** Investigation alerts the current user owns. */
+  private readonly mineAlerts = computed(() =>
+    this.tabAlerts().investigation.filter(a => (a.owner ?? null) !== null && a.owner === this.me()));
+
+  /** Counts on the Mine and All buttons, before the severity and source
+   *  filters, like the tab counts. The Investigation tab always counts All. */
+  readonly viewCounts = computed<Record<InvestigationView, number>>(() => ({
+    mine: this.mineAlerts().length,
+    all:  this.tabAlerts().investigation.length,
+  }));
+
   readonly filtered = computed(() => {
     const sev    = this.sevFilter();
     const source = this.sourceFilter();
-    return this.tabAlerts()[this.activeTab()].filter(a =>
+    const tab    = this.activeTab();
+    const list = tab === 'investigation' && this.investigationView() === 'mine'
+      ? this.mineAlerts()
+      : this.tabAlerts()[tab];
+    return list.filter(a =>
       (sev    === 'all' || a.severity === sev)  &&
       (source === 'all' || a.detection_source === source)
     );
   });
+
+  /** Mine is empty while others own alerts: say how many, so the queue
+   *  does not look empty. */
+  readonly othersOwnAlerts = computed(() =>
+    this.activeTab() === 'investigation' && this.investigationView() === 'mine'
+      ? this.viewCounts().all - this.viewCounts().mine
+      : 0);
 
   readonly emptyMessage = computed(() => {
     if (this.sevFilter() !== 'all' || this.sourceFilter() !== 'all') {
@@ -120,10 +154,20 @@ export class Alerts implements OnInit {
     }
     switch (this.activeTab()) {
       case 'main':          return 'no new alerts — behavioral detection is monitoring';
-      case 'investigation': return 'no alerts under investigation';
+      case 'investigation': {
+        const others = this.othersOwnAlerts();
+        if (this.investigationView() === 'all') return 'no alerts under investigation';
+        return others > 0
+          ? `no alerts owned by you · ${others} owned by others`
+          : 'no alerts owned by you';
+      }
       case 'closed':        return 'no closed alerts';
     }
   });
+
+  /** Take or dismiss: the same rule as the server (permissions.ts). */
+  readonly canChange = (alert: ThreatAlert) => canChangeAlert(this.auth.currentUser(), alert).allowed;
+  readonly ownedByMe = (alert: ThreatAlert) => (alert.owner ?? null) !== null && alert.owner === this.me();
 
   readonly severityColor = (sev: string) => SEVERITY_COLORS[sev] ?? SEVERITY_COLORS['low'];
   readonly severityTextColor = (sev: string) => SEVERITY_TEXT_COLORS[sev] ?? SEVERITY_TEXT_COLORS['low'];
@@ -203,28 +247,50 @@ export class Alerts implements OnInit {
     this.caseMap.update(m => ({ ...m, [alertId]: incidentId }));
   }
 
-  acknowledge(id: string, event: Event) {
+  /** Take: the current user becomes the owner and the alert moves to
+   *  Investigation. A manager or admin taking someone else's alert takes it
+   *  over. */
+  take(id: string, event: Event) {
     event.stopPropagation();
-    this.store.acknowledgeAlert(id)
+    this.actionError.set(null);
+    this.store.takeAlert(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(updated => {
-        this.store.alerts.update(list => list.map(a => a.id === id ? updated : a));
-        if (this.selectedAlert()?.id === id) this.selectedAlert.set(updated);
+      .subscribe({
+        next: updated => {
+          this.store.alerts.update(list => list.map(a => a.id === id ? updated : a));
+          if (this.selectedAlert()?.id === id) this.selectedAlert.set(updated);
+        },
+        error: (err: unknown) => this.onRefused(err),
       });
   }
 
   dismiss(id: string, event: Event) {
     event.stopPropagation();
+    this.actionError.set(null);
     this.store.dismissAlert(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(updated => {
-        this.store.alerts.update(list => list.filter(a => a.id !== id));
-        // Moves to Closed now, so its count is right without a reload.
-        if (updated?.status === 'dismissed') {
-          this.dismissedAlerts.update(list => [updated, ...list.filter(a => a.id !== id)]);
-        }
-        if (this.selectedAlert()?.id === id) this.selectedAlert.set(null);
+      .subscribe({
+        next: updated => {
+          this.store.alerts.update(list => list.filter(a => a.id !== id));
+          // Moves to Closed now, so its count is right without a reload.
+          if (updated?.status === 'dismissed') {
+            this.dismissedAlerts.update(list => [updated, ...list.filter(a => a.id !== id)]);
+          }
+          if (this.selectedAlert()?.id === id) this.selectedAlert.set(null);
+        },
+        error: (err: unknown) => this.onRefused(err),
       });
+  }
+
+  /** Someone else took or closed the alert first (403 or 409): show the
+   *  server's reason and reload, so the card shows the real owner. */
+  private onRefused(err: unknown) {
+    if (!(err instanceof HttpErrorResponse) || (err.status !== 403 && err.status !== 409)) return;
+    const detail: unknown = err.error?.detail;
+    this.actionError.set(typeof detail === 'string' ? detail : 'This alert changed; the list was reloaded');
+    this.store.fetchAlerts()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(alerts => this.store.alerts.set(alerts));
   }
 
   createCase(id: string, event: Event) {
