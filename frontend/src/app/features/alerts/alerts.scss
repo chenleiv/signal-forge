@@ -124,18 +124,6 @@
   &.filter-sev-low.active      { border-color: $sev-low-fill;      color: $sev-low; }
 }
 
-.inline-badge {
-  margin-left: auto;
-  background: $sev-critical;
-  color: $on-sev;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 8px;
-  min-width: 14px;
-  text-align: center;
-}
-
 // ── Main panel ─────────────────────────────────────────────────
 
 .alerts-main {
@@ -166,6 +154,53 @@
   background: $border;
   padding: 2px 8px;
   border-radius: 10px;
+}
+
+// ── Queue tabs: Main (new), Investigation (acknowledged), Closed ─
+// 32px like the card actions; 44px on touch screens (see $tablet).
+
+.alert-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 24px;
+  border-bottom: 1px solid $border;
+  flex-shrink: 0;
+}
+
+.alert-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  margin-bottom: -1px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: $secondary;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+
+  &:hover { color: $text; }
+
+  &.active {
+    color: $text;
+    border-bottom-color: $accent;
+  }
+}
+
+.tab-count {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: $border;
+  color: $secondary;
+
+  .alert-tab.active & { color: $text; }
 }
 
 .alerts-list {
@@ -345,9 +380,10 @@
     box-shadow: -8px 0 32px rgba(0, 0, 0, 0.55);
   }
 
-  // Touch screens: card actions reach 44px.
+  // Touch screens: card actions and queue tabs reach 44px.
   .act-btn,
-  .case-indicator {
+  .case-indicator,
+  .alert-tab {
     min-height: 44px;
   }
 }
@@ -412,12 +448,12 @@
     border-color: $border;
   }
 
-  .inline-badge {
-    margin-left: 4px;
-  }
-
   .alerts-header {
     padding: 12px;
+  }
+
+  .alert-tabs {
+    padding: 0 12px;
   }
 
   .alerts-list {

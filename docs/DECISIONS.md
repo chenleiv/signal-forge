@@ -16,6 +16,48 @@ to anything listed here.
 
 ---
 
+## 2026-11-29 · Alerts page: Main, Investigation and Closed tabs
+
+**Decision.** Second step of the analyst workflow upgrade, frontend only. The
+STATUS filter section (All, New, Acknowledged, Dismissed) is replaced by three
+queue tabs above the list in `features/alerts/alerts.html`, mapped to the
+existing statuses: Main = `new`, Investigation = `acknowledged`, Closed =
+`dismissed`. No server or status change.
+- A `role="tablist"` with `role="tab"` buttons, `aria-selected`, a roving
+  `tabindex`, and arrow, Home and End keys; the list is the `role="tabpanel"`.
+- A count on each tab. Closed reuses the Dismissed loader
+  (`fetchAlerts({ includeDismissed: true })`): it runs once when the page
+  opens, so Closed has a count, and again each time the tab opens. Its count
+  is hidden until that first load returns. An alert dismissed on the page
+  moves to Closed at once, from the server's response.
+- Tabs are 32px tall, 44px at `$tablet` and below, the card action rule.
+- There is no "All" view of active alerts any more; severity and source
+  filters apply inside the selected tab.
+
+**Reason.** Analysts work queues: new alerts to triage, alerts they are
+investigating, closed alerts. Tabs with counts show the backlog at a glance.
+
+**Alternatives rejected.**
+- A server `in_progress` or `closed` status: not needed yet; `dismissed`
+  stays the closed state (owner decision). Take (owner) and Close with a
+  verdict follow in later PRs.
+- Keeping the tabs in the filter column: tabs name the list they control, so
+  they sit above it.
+
+**Not verified.** Screen reader output (VoiceOver, NVDA) for the tabs and
+counts; checked only through roles and attributes in tests.
+
+Tests: `alerts.dismissed.spec.ts` changed with owner approval (its Dismissed
+and All buttons are gone): it clicks the Closed and Main tabs, and the first
+view lists new alerts only. New `alerts.tabs.spec.ts` and
+`frontend/e2e/alerts-tabs.e2e.ts` (tab heights measured after the cards'
+entry animations end). `responsive-data.e2e.ts` changed with owner
+approval: its phone chip check took the second filter section, which became
+Source when STATUS was removed; it now finds the Severity section by its
+label.
+
+---
+
 ## 2026-11-29 · Alerts page: minimum text sizes and 32px actions
 
 **Decision.** First step of the analyst workflow upgrade (tabs, Take, Close
