@@ -35,7 +35,13 @@ async def patch_alert(request: Request, alert_id: str, body: AlertPatch, user: C
         raise HTTPException(status_code=404, detail="Alert not found")
     check_alert_patch(user, alert)
     if body.status == "dismissed":
+        # Close: dismissed stays the closed state. The verdict and summary
+        # are optional for API clients (the UI always sends a verdict).
         alert["status"] = "dismissed"
+        alert["verdict"] = body.verdict
+        alert["summary"] = body.summary
+        alert["closed_by"] = user.username
+        alert["closed_at"] = datetime.now(timezone.utc).isoformat()
         return alert
     # Take: "acknowledged" is the API value. Taking your own alert again
     # changes nothing; a manager or admin taking over becomes the owner.
