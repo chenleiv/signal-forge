@@ -16,6 +16,102 @@ to anything listed here.
 
 ---
 
+## 2026-11-30 · Close an alert with a verdict and a short summary
+
+**Decision.** Fourth and last step of the analyst workflow upgrade.
+- **API** (`backend/schemas.py` `AlertPatch`, `backend/routers/alerts.py`).
+  `PATCH /api/alerts/{id}` with `{"status": "dismissed"}` may also carry
+  `verdict` (`true_positive`, `false_positive` or `benign`) and `summary`.
+  Both are allowed only with status `dismissed`; with `acknowledged` the
+  request is a `422`. `dismissed` stays the closed state; there is no new
+  status. Closing sets `verdict`, `summary`, `closed_by` (the username) and
+  `closed_at` (UTC ISO) on the alert; `closed_by` and `closed_at` are set on
+  every close, with or without a verdict.
+- **Verdict optional in the API, required in the UI** (owner decision).
+  API clients may still close with `{"status": "dismissed"}` alone; the
+  Closed tab then shows "No verdict". The dialog never sends a close
+  without one.
+- **Summary.** Trimmed, then at most **280 characters**, counted as Unicode
+  code points (an emoji is one, on both server and client). A blank summary
+  is stored as `null`. Refused with `422`: control characters (Unicode
+  category `Cc`, which includes line breaks and tabs) and the bidi override
+  and isolate characters U+202A–U+202E and U+2066–U+2069, so a summary
+  cannot display as other text. A raw value over 1000 characters is refused
+  before trimming. The dialog turns line breaks into spaces before sending.
+- **Who may close.** Unchanged, in `authz.check_alert_patch`: an analyst
+  closes a new alert or their own; a manager or an admin closes any alert;
+  a closed alert is closed for everyone (`409`). The body is validated
+  first, so an invalid body gets `422` even on a closed or someone else's
+  alert; the body's validity does not depend on the alert, so this reveals
+  nothing. Demo mode still answers `403` "Read-only demo" before any of it.
+- **Client mirror** (`core/auth/permissions.ts`). `canChangeAlert` is
+  unchanged; `checkAlertPatchBody` and `alertSummaryProblem` mirror the
+  server's validation for the dialog and the demo simulator, and the
+  client `Decision` may now carry `status: 422`.
+- **Demo mode.** Close is simulated in the browser like Take: the verdict,
+  trimmed summary, demo user and time are kept until a reload.
+- **UI** (`features/alerts`). The card action "Dismiss" is now **"Close"**
+  ("Close alert {type} from {ip}" for screen readers), and the closed card's
+  badge says "Closed". Close opens a small modal dialog
+  (`close-alert-dialog`): a required verdict choice (a labelled radio
+  group), an optional summary with a code-point counter (announced only
+  within 20 characters of the limit), focus kept inside (Tab and Shift+Tab
+  wrap), Escape or Cancel closes it, and focus returns to the Close button
+  (or to the list when the alert has gone). A backdrop click does not close
+  it, so typed text is not lost. A `422` stays in the dialog; a `403` or
+  `409` closes it and shows the reason above the list. The Closed tab shows
+  each alert's verdict as a text badge, the summary, and "Closed by {user}
+  · {time}". Controls are 32px tall, 44px at `$tablet` and below.
+- **Metrics.** No change. None of the current metrics should use the
+  verdict: closed alerts already leave Active Threats, Critical Alerts and
+  Top Attack, and Avg time to take is measured at the take. No new metric
+  (such as a false-positive rate per detection source) was added.
+- **Memory only.** Closed alerts, with their verdicts and summaries, live
+  only in memory (`alerts_store`). They count toward the 100 new-or-closed
+  alerts kept (`MAX_UNTAKEN_ALERTS`), so on a busy feed a verdict is gone
+  after 100 newer new or closed alerts, and every verdict is gone after a
+  server restart.
+
+**Reason.** A closed alert should record what the analyst decided and why,
+so the Closed tab is a usable record and false positives can be told apart
+from real incidents.
+
+**Alternatives rejected.**
+- A new `closed` status: `dismissed` already is the closed state (owner
+  decision, 2026-11-29).
+- Requiring a verdict in the API: it would break existing API clients and
+  the permission matrix's close cases for no security gain.
+- A native `<dialog>` with `showModal()`: not available in the unit test
+  DOM (jsdom), and Angular CDK is not a dependency.
+- A `maxlength` on the summary field: browsers count UTF-16 units, so it
+  would stop 280 emoji at 140.
+- Keeping alerts in the database: a migration, out of scope.
+
+**Known limitations.**
+- Verdicts are lost on eviction or restart (above).
+- Python's `strip()` also removes the separators U+001C–U+001F and U+0085
+  at the ends of a summary, which JavaScript's `trim()` does not; the
+  client refuses them as control characters where the server would trim
+  them. The UI never sends them.
+- The single-step check and write prevents two closes at once only with a
+  single uvicorn worker, as for Take.
+
+**Not verified.** Screen reader output (VoiceOver, NVDA) for the dialog,
+the counter announcement and the Closed tab; checked only through roles,
+labels and attributes in tests.
+
+Tests: new `backend/tests/test_alerts_close_verdict.py`,
+`frontend/src/app/core/services/demo-simulator.close.spec.ts`,
+`frontend/src/app/features/alerts/close-alert-dialog/close-alert-dialog.component.spec.ts`,
+`frontend/src/app/features/alerts/alerts.close-verdict.spec.ts`,
+`frontend/e2e/alerts-close.e2e.ts` (sizes measured after the cards' and the
+dialog's animations end). Changed with the owner's approval:
+`alerts.tabs.spec.ts` (its close test picks a verdict in the dialog; store
+stub renamed `closeAlert`), `alerts.dismissed.spec.ts` (badge text
+"Closed"), and the store stub name in `alerts.take-owner.spec.ts`.
+
+---
+
 ## 2026-11-30 · Take an alert with an owner; taken alerts stay in memory
 
 **Decision.** Third step of the analyst workflow upgrade.
