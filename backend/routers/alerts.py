@@ -8,8 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from rate_limit import READ_LIMIT, WRITE_LIMIT, limiter
+from authz import check_alert_patch
 from schemas import AlertPatch
-from store import alerts_store, _blocked_ips, _find_alert, verify_token
+from store import alerts_store, _blocked_ips, _find_alert, keep_taken_within_cap, verify_token
 from routers.incidents import build_incident_for_ip
 from users import CurrentUser
 
@@ -26,14 +27,27 @@ async def get_alerts(request: Request, include_dismissed: bool = False, _=Depend
 
 @router.patch("/api/alerts/{alert_id}")
 @limiter.limit(WRITE_LIMIT)
-async def patch_alert(request: Request, alert_id: str, body: AlertPatch, _=Depends(verify_token)):
+async def patch_alert(request: Request, alert_id: str, body: AlertPatch, user: CurrentUser = Depends(verify_token)):
+    # No await between the check and the write: on the single worker the
+    # event loop runs them as one step, so two takes cannot both pass.
     alert = _find_alert(alert_id)
     if alert is None:
         raise HTTPException(status_code=404, detail="Alert not found")
-    new_status = body.status
-    alert["status"] = new_status
-    if new_status == "acknowledged":
-        alert["acknowledged_at"] = datetime.now(timezone.utc).isoformat()
+    check_alert_patch(user, alert)
+    if body.status == "dismissed":
+        alert["status"] = "dismissed"
+        return alert
+    # Take: "acknowledged" is the API value. Taking your own alert again
+    # changes nothing; a manager or admin taking over becomes the owner.
+    if alert.get("owner") != user.username:
+        now = datetime.now(timezone.utc).isoformat()
+        alert["status"] = "acknowledged"
+        alert["owner"] = user.username
+        alert["taken_at"] = now
+        # First take only, so a takeover does not reset Avg time to take.
+        if not alert.get("acknowledged_at"):
+            alert["acknowledged_at"] = now
+        keep_taken_within_cap(alert)
     return alert
 
 
@@ -43,8 +57,9 @@ async def get_alerts_summary(request: Request, _=Depends(verify_token)):
     active = [a for a in alerts_store if a["status"] != "dismissed"]
     critical_count = sum(1 for a in active if a["severity"] == "critical")
 
-    # Mean minutes from creation to acknowledgment. None when no alert has
-    # been acknowledged: "no data" must not read as "acknowledged instantly".
+    # Avg time to take: mean minutes from creation to the first take
+    # (acknowledged_at). None when no alert has been taken: "no data" must
+    # not read as "taken instantly".
     deltas: list[float] = []
     for a in alerts_store:
         if not a.get("acknowledged_at"):

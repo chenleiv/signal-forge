@@ -18,6 +18,8 @@ ADMIN_ROLE_FIXED = "There is exactly one admin: the admin role cannot be granted
 ADMIN_UNDELETABLE = "The admin account cannot be deleted"
 OWN_PASSWORD_IN_SETTINGS = "Change your own password in Settings (it asks for your current password)"
 HUNT_OWNER_ONLY = "Only the hunt's creator or an admin can delete this hunt"
+ALERT_OWNER_ONLY = "Only the alert's owner, a manager or an admin can change this alert"
+ALERT_CLOSED = "This alert is closed"
 
 _UNSET = object()
 
@@ -80,6 +82,19 @@ def check_incident_patch(user: CurrentUser, incident: dict, body: dict) -> dict:
         patch["assigned_to"] = new_assignee
 
     return patch
+
+
+def check_alert_patch(user: CurrentUser, alert: dict) -> None:
+    """PATCH /api/alerts/{id} (take or dismiss). A dismissed alert is closed:
+    409 for everyone. An alert nobody owns, or one the caller owns: anyone.
+    An alert someone else owns: only a manager or an admin (take over or
+    dismiss); an analyst gets 403."""
+    if alert.get("status") == "dismissed":
+        raise HTTPException(status_code=409, detail=ALERT_CLOSED)
+    owner = alert.get("owner")
+    if owner is None or owner == user.username or user.role in INCIDENT_LEADS:
+        return
+    raise HTTPException(status_code=403, detail=ALERT_OWNER_ONLY)
 
 
 def can_delete_hunt(user: CurrentUser, hunt: dict) -> bool:
