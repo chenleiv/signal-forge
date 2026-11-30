@@ -14,6 +14,7 @@ import {
   HuntResult,
   DetectionRule,
   ThreatAlert,
+  AlertVerdict,
   AlertSummaryMetrics,
   UserSummary,
   UserDirectoryEntry,
@@ -197,8 +198,9 @@ export class ThreatStoreService {
     return this.http.patch<ThreatAlert>(`/api/alerts/${id}`, { status: 'acknowledged' });
   }
 
-  dismissAlert(id: string) {
-    return this.http.patch<ThreatAlert>(`/api/alerts/${id}`, { status: 'dismissed' });
+  /** Close: "dismissed" is the API value. The UI always sends a verdict. */
+  closeAlert(id: string, verdict: AlertVerdict, summary: string | null) {
+    return this.http.patch<ThreatAlert>(`/api/alerts/${id}`, { status: 'dismissed', verdict, summary });
   }
 
   createCaseFromAlert(id: string) {
