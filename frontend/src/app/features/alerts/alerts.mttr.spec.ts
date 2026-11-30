@@ -27,14 +27,14 @@ describe('Alerts: avg time to ack', () => {
     const fixture = TestBed.createComponent(Alerts);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    const label = [...el.querySelectorAll('.metric-label')].find(l => l.textContent!.trim() === 'Avg time to ack')!;
+    const label = [...el.querySelectorAll('.metric-label')].find(l => l.textContent!.trim() === 'Avg time to take')!;
     return label.parentElement!.querySelector('.metric-value')!;
   };
 
   it('shows a dash, and says why to screen readers, when nothing is acknowledged', () => {
     const value = setup(null);
     expect(value.querySelector('[aria-hidden="true"]')!.textContent).toBe('—');
-    expect(value.querySelector('.sr-only')!.textContent).toBe('No acknowledged alerts');
+    expect(value.querySelector('.sr-only')!.textContent).toBe('No taken alerts');
     expect(value.textContent).not.toMatch(/\dm/);
   });
 

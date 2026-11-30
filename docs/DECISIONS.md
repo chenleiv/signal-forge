@@ -16,6 +16,97 @@ to anything listed here.
 
 ---
 
+## 2026-11-30 · Take an alert with an owner; taken alerts stay in memory
+
+**Decision.** Third step of the analyst workflow upgrade.
+- **Take with an owner** (`backend/routers/alerts.py`, `authz.check_alert_patch`).
+  The card action "Acknowledge" is now "Take". The API is unchanged:
+  `PATCH /api/alerts/{id}` with `{"status": "acknowledged"}`. Taking sets
+  `owner` (the username) and `taken_at`; `acknowledged_at` keeps the first
+  take, so a takeover does not reset the metric. Taking your own alert again
+  changes nothing.
+- **Who may change an alert** (take or dismiss). Anyone: a new alert, or
+  their own. An alert someone else owns: only a manager or an admin
+  (they take it over or dismiss it); an analyst gets `403` "Only the
+  alert's owner, a manager or an admin can change this alert". A dismissed
+  alert is closed: `409` "This alert is closed" for everyone (before, any
+  user could set it back to acknowledged). Demo mode still answers `403`
+  "Read-only demo" before the route runs. Before this change the route had
+  no authorization at all. The client mirror is `canChangeAlert` in
+  `core/auth/permissions.ts`, and `testing/permission-matrix.json` has the
+  new owned-alert cases.
+- **Investigation: Mine and All** (`features/alerts`). The tab starts on
+  Mine (alerts the current user owns; an acknowledged alert with no owner
+  is not Mine) each time the page opens, not saved. Mine and All buttons
+  each show a count; the Investigation tab count is always the total, so
+  it does not change with the view. An empty Mine says how many alerts
+  others own and offers Show all. Main and Closed have no toggle. Managers
+  and admins get "Take over" on someone else's alert; analysts see the
+  owner and no Take or Dismiss there. A refused take or dismiss shows the
+  server's reason and reloads the list.
+- **Demo mode.** Take is simulated in the browser like dismiss, cases and
+  notes: the owner is the demo user's username, the same rules apply
+  (`403`, and `409` for a closed alert, through an optional `status` on
+  the client `Decision`), and a reload clears it.
+- **Metric.** "Avg time to ack" is renamed "Avg time to take" (screen
+  reader text "No taken alerts"): the UI no longer says acknowledge. The
+  API field `mttr_min` and its meaning (creation to first take) are
+  unchanged.
+- **Eviction** (`backend/store.py`). `alerts_store` had `maxlen=100`, so an
+  alert under investigation was pushed out by 100 newer alerts. Now it has
+  no `maxlen`: a new alert first removes the oldest new or dismissed alert
+  once 100 of those are kept (`MAX_UNTAKEN_ALERTS`); taken alerts stay. Taken
+  alerts have their own cap of 100 (`MAX_TAKEN_ALERTS`); past it, the oldest
+  taken alert (by position, never the one just taken) is removed, silently.
+  The store holds at most 200 alerts; order stays newest first, and the
+  lists and summary count what is kept. Nothing else reads `alerts_store`
+  (the WebSocket stream does not).
+
+**Reason.** Analysts need to know who is working on an alert, and must not
+undo each other's work; managers and admins need to reassign stuck work.
+An alert under investigation vanishing after 100 newer alerts lost work in
+progress on a busy feed.
+
+**Alternatives rejected.**
+- A server `in_progress` status: `acknowledged` already means taken.
+- Showing unowned taken alerts under Mine: Mine would mean "mine or
+  nobody's" (owner decision).
+- Counting only Mine on the Investigation tab: the count would change with
+  the view and hide others' backlog.
+- Keeping alerts in the database: a migration, out of scope for this step.
+
+**Known limitations.**
+- Alerts live only in memory: a server restart clears every alert,
+  including those under investigation and their owners.
+- Past 100 taken alerts the oldest taken alert is dropped without notice.
+- The take check and write run as one step on the event loop (no `await`
+  between them), which prevents a double take only with a **single
+  uvicorn worker**, the documented setup (`build.sh`, README). There is no
+  Dockerfile or `render.yaml`; Render's start command has no `--workers`.
+  uvicorn reads `WEB_CONCURRENCY` as the worker count, and whether Render
+  sets it could not be checked from the repository.
+- An owner whose account is deleted stays the owner; a manager or an admin
+  takes the alert over. Usernames cannot be changed.
+
+**Not verified.** Screen reader output for the Mine/All buttons (checked
+only through `aria-pressed` and labels in tests); behavior with a full
+store of 200 alerts in the browser.
+
+Tests: new `backend/tests/test_alert_eviction.py`,
+`backend/tests/test_alerts_take_owner.py`,
+`frontend/src/app/features/alerts/alerts.take-owner.spec.ts`,
+`frontend/src/app/core/services/demo-simulator.take.spec.ts`,
+`frontend/e2e/alerts-take.e2e.ts` (sizes measured after the cards' entry
+animations end). Changed with the owner's approval: the permission matrix
+(action renamed "take alert", owned-alert cases) and its fixtures in
+`test_permission_matrix.py` and `permissions.matrix.spec.ts`; the metric
+label in `alerts.mttr.spec.ts` and `alerts.dismissed.spec.ts`; in
+`alerts.tabs.spec.ts` the button class, the store stub name, and two
+checks that now open All (or expect the Mine empty message first);
+`e2e/alerts-tabs.e2e.ts` opens All before checking the Investigation list.
+
+---
+
 ## 2026-11-29 · Alerts page: Main, Investigation and Closed tabs
 
 **Decision.** Second step of the analyst workflow upgrade, frontend only. The

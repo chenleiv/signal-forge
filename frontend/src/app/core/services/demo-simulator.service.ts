@@ -4,6 +4,7 @@ import { ThreatStoreService } from './threat-store.service';
 import { AuthService } from './auth';
 import {
   Decision,
+  canChangeAlert,
   canManageConfiguration,
   canCreateUser,
   canDeleteHunt,
@@ -79,6 +80,10 @@ export class DemoSimulatorService {
       const hunt = this.seenHunts.get(decodeURIComponent(p[1]));
       if (hunt) return canDeleteHunt(user, hunt);
     }
+    if ((p = path.match(/^\/api\/alerts\/([^/]+)$/)) && m === 'PATCH') {
+      const alert = this.currentAlert(p[1]);
+      if (alert) return canChangeAlert(user, alert);
+    }
     if ((p = path.match(/^\/api\/incidents\/([^/]+)\/(notes|tasks)$/))) {
       const inc = this.currentIncident(p[1]);
       if (inc) return canWorkOnIncident(user, inc);
@@ -103,13 +108,21 @@ export class DemoSimulatorService {
     }
 
     if ((p = path.match(/^\/api\/alerts\/([^/]+)$/)) && m === 'PATCH') {
+      // Same effect as the server: dismiss closes; take makes the current
+      // user the owner (taking your own again changes nothing) and keeps the
+      // first take time in acknowledged_at.
       const id = p[1];
-      const status = body['status'] === 'dismissed' ? 'dismissed' : 'acknowledged';
-      const patch: Partial<ThreatAlert> = { status };
-      if (status === 'acknowledged') patch.acknowledged_at = this.now();
+      const current = this.currentAlert(id);
+      const me = this.auth.currentUser()?.username ?? null;
+      let patch: Partial<ThreatAlert> = {};
+      if (body['status'] === 'dismissed') {
+        patch = { status: 'dismissed' };
+      } else if ((current?.owner ?? null) !== me) {
+        const now = this.now();
+        patch = { status: 'acknowledged', owner: me, taken_at: now, acknowledged_at: current?.acknowledged_at ?? now };
+      }
       this.alertPatches.set(id, { ...this.alertPatches.get(id), ...patch });
-      const base = this.seenAlerts.get(id) ?? this.store.alerts().find(a => a.id === id);
-      return { body: { ...base, ...this.alertPatches.get(id) } };
+      return { body: this.currentAlert(id) ?? { id, ...this.alertPatches.get(id) } };
     }
 
     if ((p = path.match(/^\/api\/alerts\/([^/]+)\/case$/)) && m === 'POST') {
@@ -233,6 +246,12 @@ export class DemoSimulatorService {
   }
 
   /** The incident as the UI currently sees it (server copy + local overlay). */
+  /** The alert as the user sees it: last server copy plus local changes. */
+  private currentAlert(id: string): ThreatAlert | undefined {
+    const base = this.seenAlerts.get(id) ?? this.store.alerts().find(a => a.id === id);
+    return base ? { ...base, ...this.alertPatches.get(id) } : undefined;
+  }
+
   private currentIncident(id: string): Incident | undefined {
     const base = this.incCreated.find(i => i.id === id) ?? this.seenIncidents.get(id);
     return base ? this.withIncidentOverlay(base) : undefined;

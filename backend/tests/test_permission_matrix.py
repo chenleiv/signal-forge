@@ -75,8 +75,10 @@ def _fixtures(owner_username: str | None) -> dict:
     rule = admin.post("/api/rules", json={"name": "matrix"}).json()["id"]
     hunt = admin.post("/api/hunts", json={"name": "h", "query": {}}).json()["id"]
     store._saved_hunts[0]["created_by"] = owner_username   # hunts live in memory; owner as for the incident
-    alert = store._create_alert("test", "SQLi", "high", "9.9.9.9", "matrix alert")["id"]   # alerts live in memory
-    return {"incident": incident, "alert": alert, "rule": rule, "hunt": hunt, "ip": PUBLIC_IP}
+    alert = store._create_alert("test", "SQLi", "high", "9.9.9.9", "matrix alert")   # alerts live in memory
+    if owner_username is not None:   # taken by the owner, as for the incident
+        alert.update(status="acknowledged", owner=owner_username)
+    return {"incident": incident, "alert": alert["id"], "rule": rule, "hunt": hunt, "ip": PUBLIC_IP}
 
 
 def _fill(value, names: dict):

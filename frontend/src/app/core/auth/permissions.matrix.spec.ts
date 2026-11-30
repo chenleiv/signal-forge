@@ -5,7 +5,7 @@ import matrix from '../../../../../testing/permission-matrix.json';
 import { DemoSimulatorService } from '../services/demo-simulator.service';
 import { AuthService } from '../services/auth';
 import { CurrentUser } from './permissions';
-import { Incident, UserSummary } from '../../shared/models/threat.models';
+import { Incident, ThreatAlert, UserSummary } from '../../shared/models/threat.models';
 
 /**
  * The shared RBAC permission matrix (testing/permission-matrix.json) run
@@ -76,6 +76,13 @@ describe('permission matrix (shared with the backend)', () => {
         mitre_tags: [], notes: [], completed_tasks: [],
       } as Incident]);
       sim.overlay('/api/hunts', [{ id: 'h1', name: 'h', query: {}, created_at: 'x', result_count: 0, created_by: owner }]);
+      // The alert: new when there is no owner, else taken by the owner (as in the backend fixture).
+      sim.overlay('/api/alerts', [{
+        id: 'ALT-1', source: 'rule', detection_source: 'sigma_rule', type: 'SQLi', severity: 'high', ip: '9.9.9.9',
+        country: 'x', country_code: 'XX', affected_asset: 'x', mitre_technique: 'T1190', confidence_score: 50,
+        risk_score: 50, message: 'matrix alert', status: owner ? 'acknowledged' : 'new', created_at: 'x',
+        acknowledged_at: null, owner, event_timeline: [],
+      } as ThreatAlert]);
       const names = {
         self: people.self.username, other: people.other, third: people.third, self_password: 'unused-client-side',
         incident: 'INC-M001', alert: 'ALT-1', rule: 'r1', hunt: 'h1', ip: '8.8.8.8',

@@ -38,7 +38,7 @@ describe('Alerts: Main, Investigation and Closed tabs', () => {
           fetchAlertSummary: () => of({
             active_threats: 3, critical_alerts: 0, mttr_min: 5, top_attack_type: 'RepeatedIP', blocked_indicators: 0,
           }),
-          acknowledgeAlert: (id: string) => of({ ...makeAlert(id, 'acknowledged') }),
+          takeAlert: (id: string) => of({ ...makeAlert(id, 'acknowledged') }),
           dismissAlert: (id: string) => of({ ...makeAlert(id, 'dismissed') }),
         } },
       ],
@@ -80,6 +80,8 @@ describe('Alerts: Main, Investigation and Closed tabs', () => {
     const el = fixture.nativeElement as HTMLElement;
     tab(el, 'Investigation').click();
     fixture.detectChanges();
+    [...el.querySelectorAll<HTMLButtonElement>('.view-toggle .view-btn')].find(b => b.textContent!.trim().startsWith('All'))!.click();
+    fixture.detectChanges();
     expect(messages(el)).toEqual(['alert ALT-3']);
     expect(tab(el, 'Investigation').getAttribute('aria-selected')).toBe('true');
     expect(el.querySelector('[role="tabpanel"]')!.getAttribute('aria-labelledby')).toBe(tab(el, 'Investigation').id);
@@ -117,7 +119,7 @@ describe('Alerts: Main, Investigation and Closed tabs', () => {
   it('moves an acknowledged alert from Main to Investigation', () => {
     const fixture = render();
     const el = fixture.nativeElement as HTMLElement;
-    el.querySelector<HTMLButtonElement>('.act-ack')!.click();
+    el.querySelector<HTMLButtonElement>('.act-take')!.click();
     fixture.detectChanges();
     expect(messages(el)).toEqual(['alert ALT-2']);
     expect(count(tab(el, 'Main'))).toBe('1');
@@ -142,6 +144,9 @@ describe('Alerts: Main, Investigation and Closed tabs', () => {
     const empty = () => el.querySelector('.empty-state')!.textContent!.trim();
     expect(empty()).toContain('no new alerts');
     tab(el, 'Investigation').click();
+    fixture.detectChanges();
+    expect(empty()).toBe('no alerts owned by you');
+    [...el.querySelectorAll<HTMLButtonElement>('.view-toggle .view-btn')].find(b => b.textContent!.trim().startsWith('All'))!.click();
     fixture.detectChanges();
     expect(empty()).toBe('no alerts under investigation');
     tab(el, 'Closed').click();

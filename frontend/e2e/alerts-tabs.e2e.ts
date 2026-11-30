@@ -86,6 +86,7 @@ test('three queue tabs with counts; each shows its own alerts', async ({ page })
 
   await tabs.nth(1).click();
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await page.locator('.view-toggle .view-btn', { hasText: /^\s*All\b/ }).click();
   await expect(messages(page)).toHaveText(['Alert under investigation']);
 
   await tabs.nth(2).click();

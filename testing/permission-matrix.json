@@ -5,7 +5,7 @@
     "{other}": "another user: bob for an analyst or admin, alice (an analyst) for a manager",
     "{third}": "a third user",
     "{incident}": "an SQLi incident whose assignee is given by 'owner' (self / other / none)",
-    "{alert}": "an existing alert",
+    "{alert}": "an existing alert: new when 'owner' is null or none, else taken (acknowledged) by the owner (self / other)",
     "{rule}": "an existing rule",
     "{hunt}": "a saved hunt whose created_by is given by 'owner' (self / other / none)",
     "{ip}": "a public IP",
@@ -619,7 +619,7 @@
       "expect": "allow"
     },
     {
-      "action": "acknowledge alert",
+      "action": "take alert",
       "role": "analyst",
       "owner": null,
       "method": "PATCH",
@@ -630,7 +630,7 @@
       "expect": "allow"
     },
     {
-      "action": "acknowledge alert",
+      "action": "take alert",
       "role": "admin",
       "owner": null,
       "method": "PATCH",
@@ -641,7 +641,7 @@
       "expect": "allow"
     },
     {
-      "action": "acknowledge alert",
+      "action": "take alert",
       "role": "manager",
       "owner": null,
       "method": "PATCH",
@@ -677,6 +677,138 @@
       "action": "dismiss alert",
       "role": "manager",
       "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "take alert",
+      "role": "analyst",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "take alert",
+      "role": "admin",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "take alert",
+      "role": "manager",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "take alert",
+      "role": "analyst",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "expect": "deny"
+    },
+    {
+      "action": "take alert",
+      "role": "admin",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "take alert",
+      "role": "manager",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "dismiss alert",
+      "role": "analyst",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "dismiss alert",
+      "role": "admin",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "dismiss alert",
+      "role": "manager",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "dismiss alert",
+      "role": "analyst",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed"
+      },
+      "expect": "deny"
+    },
+    {
+      "action": "dismiss alert",
+      "role": "admin",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "dismiss alert",
+      "role": "manager",
+      "owner": "other",
       "method": "PATCH",
       "path": "/api/alerts/{alert}",
       "body": {

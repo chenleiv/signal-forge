@@ -1,4 +1,4 @@
-"""Avg time to ack (mttr_min) is null when no alert has been acknowledged,
+"""Avg time to take (mttr_min) is null when no alert has been taken (acknowledged),
 so the UI can show "no data" instead of a misleading "0m"."""
 from __future__ import annotations
 

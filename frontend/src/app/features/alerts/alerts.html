@@ -21,11 +21,11 @@
         <span class="metric-icon">⏱</span>
         <div class="metric-body">
           @if (summaryMetrics()!.mttr_min === null) {
-            <span class="metric-value metric-ack-none"><span aria-hidden="true">—</span><span class="sr-only">No acknowledged alerts</span></span>
+            <span class="metric-value metric-ack-none"><span aria-hidden="true">—</span><span class="sr-only">No taken alerts</span></span>
           } @else {
             <span class="metric-value">{{ summaryMetrics()!.mttr_min }}m</span>
           }
-          <span class="metric-label">Avg time to ack</span>
+          <span class="metric-label">Avg time to take</span>
         </div>
       </div>
       <div class="metric-chip">
@@ -96,6 +96,25 @@
         }
       </div>
 
+      @if (activeTab() === 'investigation') {
+        <div class="view-toggle" role="group" aria-label="Investigation view">
+          <button type="button" class="view-btn" [class.active]="investigationView() === 'mine'"
+                  [attr.aria-pressed]="investigationView() === 'mine'"
+                  (click)="investigationView.set('mine')">
+            Mine <span class="tab-count">{{ viewCounts().mine }}</span>
+          </button>
+          <button type="button" class="view-btn" [class.active]="investigationView() === 'all'"
+                  [attr.aria-pressed]="investigationView() === 'all'"
+                  (click)="investigationView.set('all')">
+            All <span class="tab-count">{{ viewCounts().all }}</span>
+          </button>
+        </div>
+      }
+
+      @if (actionError()) {
+        <div class="action-error" role="alert">{{ actionError() }}</div>
+      }
+
       <div class="alerts-list" id="alerts-tabpanel" role="tabpanel"
            [attr.aria-labelledby]="'alerts-tab-' + activeTab()">
         @if (loading()) {
@@ -140,22 +159,40 @@
                   <a class="case-indicator" [routerLink]="['/incidents']" [queryParams]="{ id: caseMap()[alert.id] }">↗ {{ caseMap()[alert.id] }}</a>
                 }
                 @if (alert.status === 'new') {
-                  <button class="act-btn act-ack"     (click)="acknowledge(alert.id, $event)">Acknowledge</button>
+                  <button type="button" class="act-btn act-take"
+                          [attr.aria-label]="'Take alert ' + alert.type + (alert.ip ? ' from ' + alert.ip : '')"
+                          title="Take this alert: you become its owner and it moves to Investigation"
+                          (click)="take(alert.id, $event)">Take</button>
                   @if (!caseMap()[alert.id]) {
                     <button class="act-btn act-case"  (click)="createCase(alert.id, $event)">Create Case</button>
                   }
                   <button class="act-btn act-dismiss" (click)="dismiss(alert.id, $event)">Dismiss</button>
                 } @else if (alert.status === 'acknowledged') {
-                  <span class="ack-indicator">✓ Acknowledged</span>
-                  <button class="act-btn act-dismiss" (click)="dismiss(alert.id, $event)">Dismiss</button>
+                  <span class="status-indicator owner-indicator">
+                    Owner: {{ alert.owner ?? 'unknown' }}@if (ownedByMe(alert)) { (you)}
+                  </span>
+                  @if (!ownedByMe(alert) && canChange(alert)) {
+                    <button type="button" class="act-btn act-take"
+                            [attr.aria-label]="'Take over alert ' + alert.type + (alert.ip ? ' from ' + alert.ip : '') + ' from ' + (alert.owner ?? 'its owner')"
+                            title="Take over: you become the owner of this alert"
+                            (click)="take(alert.id, $event)">Take over</button>
+                  }
+                  @if (canChange(alert)) {
+                    <button class="act-btn act-dismiss" (click)="dismiss(alert.id, $event)">Dismiss</button>
+                  }
                 } @else if (alert.status === 'dismissed') {
-                  <span class="ack-indicator dismissed-indicator">Dismissed</span>
+                  <span class="status-indicator dismissed-indicator">Dismissed</span>
                 }
               </div>
             </div>
           </div>
         } @empty {
-          <div class="empty-state">{{ emptyMessage() }}</div>
+          <div class="empty-state">
+            {{ emptyMessage() }}
+            @if (othersOwnAlerts() > 0 && sevFilter() === 'all' && sourceFilter() === 'all') {
+              <button type="button" class="view-btn show-all" (click)="investigationView.set('all')">Show all</button>
+            }
+          </div>
         }
       </div>
 

@@ -55,8 +55,15 @@ _current_bucket_count: int = 0
 incidents_store: deque = deque(maxlen=50)
 _incident_counter: int = 0
 
-alerts_store: deque = deque(maxlen=100)
+# Newest first. No maxlen: _store_alert and keep_taken_within_cap evict, so
+# an alert someone took is never pushed out by newer alerts.
+alerts_store: deque = deque()
 _alert_counter: int = 0
+# Alerts kept that are not taken (new or dismissed): the oldest goes first.
+MAX_UNTAKEN_ALERTS = 100
+# Taken (acknowledged) alerts kept, so memory stays bounded: past this the
+# oldest taken alert goes.
+MAX_TAKEN_ALERTS = 100
 
 _blocked_ips: set[str] = set()
 MAX_BLOCKED_IPS = 1000
@@ -201,6 +208,34 @@ def _find_alert(alert_id: str) -> dict | None:
     return next((a for a in alerts_store if a["id"] == alert_id), None)
 
 
+def _is_taken(alert: dict) -> bool:
+    return alert.get("status") == "acknowledged"
+
+
+def _evict_oldest(taken: bool, keep: dict | None = None) -> None:
+    """Remove the oldest alert (rightmost) that is taken or not taken, never
+    `keep`. Removing from the middle keeps the order of the rest."""
+    for a in reversed(alerts_store):
+        if _is_taken(a) == taken and a is not keep:
+            alerts_store.remove(a)
+            return
+
+
+def _store_alert(alert: dict) -> None:
+    """Add a new alert first. When MAX_UNTAKEN_ALERTS new or dismissed alerts
+    are already kept, the oldest of them goes; taken alerts stay."""
+    while sum(1 for a in alerts_store if not _is_taken(a)) >= MAX_UNTAKEN_ALERTS:
+        _evict_oldest(taken=False)
+    alerts_store.appendleft(alert)
+
+
+def keep_taken_within_cap(just_taken: dict) -> None:
+    """After an alert is taken: over MAX_TAKEN_ALERTS taken alerts, the oldest
+    taken alert goes (never the one just taken)."""
+    while sum(1 for a in alerts_store if _is_taken(a)) > MAX_TAKEN_ALERTS:
+        _evict_oldest(taken=True, keep=just_taken)
+
+
 # ── Creators ──────────────────────────────────────────────────
 
 def _det_rng(seed: str) -> random.Random:
@@ -315,9 +350,11 @@ def _create_alert(source: str, type: str, severity: str, ip: str | None, message
         "status": "new",
         "created_at": now,
         "acknowledged_at": None,
+        "owner": None,
+        "taken_at": None,
         "event_timeline": _build_alert_timeline(type, now_dt, rng),
     }
-    alerts_store.appendleft(alert)
+    _store_alert(alert)
     return alert
 
 

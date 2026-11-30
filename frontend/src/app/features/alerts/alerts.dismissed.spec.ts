@@ -59,7 +59,7 @@ describe('Alerts: acknowledgment label and dismissed alerts', () => {
   it('calls the acknowledgment metric what it measures', () => {
     const el = render().nativeElement as HTMLElement;
     const labels = [...el.querySelectorAll('.metric-label')].map(l => l.textContent!.trim());
-    expect(labels).toContain('Avg time to ack');
+    expect(labels).toContain('Avg time to take');
     expect(labels).not.toContain('Avg MTTR');
   });
 
