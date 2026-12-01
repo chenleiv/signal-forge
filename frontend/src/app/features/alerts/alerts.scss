@@ -377,6 +377,42 @@
 }
 
 .status-indicator { font-size: 12px; font-weight: 600; color: $secondary; }
+
+// Closed tab: the verdict as a text badge (the label carries the meaning;
+// color only supports it), who closed the alert and the summary.
+.close-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid $border;
+}
+
+.verdict-badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+
+  &.verdict-true_positive  { color: $sev-critical; }
+  &.verdict-false_positive { color: $secondary; }
+  &.verdict-benign         { color: $success; }
+  &.verdict-none           { color: $secondary; border-style: dashed; }
+}
+
+.closed-by { font-size: 12px; color: $secondary; }
+
+.close-summary {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: $text;
+  overflow-wrap: anywhere;
+}
 .owner-indicator  { color: $text; }
 .case-indicator {
   display: inline-flex;

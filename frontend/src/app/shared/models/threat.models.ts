@@ -216,6 +216,20 @@ export interface Incident {
 }
 
 export type AlertStatus = 'new' | 'acknowledged' | 'dismissed';
+
+/** How a closed alert was judged (backend: schemas.AlertPatch). */
+export type AlertVerdict = 'true_positive' | 'false_positive' | 'benign';
+
+export const ALERT_VERDICTS: readonly AlertVerdict[] = ['true_positive', 'false_positive', 'benign'];
+
+export const ALERT_VERDICT_LABELS: Record<AlertVerdict, string> = {
+  true_positive: 'True positive',
+  false_positive: 'False positive',
+  benign: 'Benign',
+};
+
+/** Close summary limit, in characters (code points) after trimming. */
+export const ALERT_SUMMARY_MAX = 280;
 export type AlertSource = 'behavioral' | 'rule';
 export type DetectionSource =
   | 'sigma_rule'
@@ -276,5 +290,13 @@ export interface ThreatAlert {
   owner?: string | null;
   /** The latest take, including a takeover. */
   taken_at?: string | null;
+  /** Set when the alert is closed (dismissed); null or missing otherwise,
+   *  and on an alert closed without a verdict. */
+  verdict?: AlertVerdict | null;
+  /** The close summary, trimmed; null or missing when none was given. */
+  summary?: string | null;
+  /** Username of whoever closed the alert. */
+  closed_by?: string | null;
+  closed_at?: string | null;
   event_timeline: AlertTimelineEntry[];
 }

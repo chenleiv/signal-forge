@@ -5,7 +5,10 @@ import {
   computed,
   ChangeDetectionStrategy,
   DestroyRef,
+  ElementRef,
+  Injector,
   OnInit,
+  afterNextRender,
 } from '@angular/core';
 import { DrawerResize } from '../../shared/ui/drawer-resize';
 import { TitleCasePipe } from '@angular/common';
@@ -16,8 +19,10 @@ import { ThreatStoreService } from '../../core/services/threat-store.service';
 import { AuthService } from '../../core/services/auth';
 import { canChangeAlert } from '../../core/auth/permissions';
 import {
+  ALERT_VERDICT_LABELS,
   AlertStatus,
   AlertSummaryMetrics,
+  AlertVerdict,
   DetectionSource,
   DETECTION_SOURCE_LABELS,
   SEVERITY_COLORS,
@@ -26,6 +31,18 @@ import {
   tint,
 } from '../../shared/models/threat.models';
 import { AlertDetailDrawerComponent } from './alert-detail-drawer/alert-detail-drawer.component';
+import { CloseAlertChoice, CloseAlertDialogComponent } from './close-alert-dialog/close-alert-dialog.component';
+
+/** A 422 detail as one line: the demo's string, or the first message of the
+ *  server's validation list ("Value error, …" prefix removed). */
+function validationMessage(detail: unknown): string {
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    const msg: unknown = (detail[0] as { msg?: unknown } | undefined)?.msg;
+    if (typeof msg === 'string') return msg.replace(/^Value error, /, '');
+  }
+  return 'The server refused this close';
+}
 
 type SevFilter = 'all' | 'critical' | 'high' | 'medium' | 'low';
 
@@ -59,7 +76,7 @@ const DRAWER_MAX = 700;
 @Component({
   selector: 'app-alerts',
   standalone: true,
-  imports: [TitleCasePipe, RouterLink, AlertDetailDrawerComponent],
+  imports: [TitleCasePipe, RouterLink, AlertDetailDrawerComponent, CloseAlertDialogComponent],
   templateUrl: './alerts.html',
   styleUrl: './alerts.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -72,6 +89,8 @@ export class Alerts implements OnInit {
   private store      = inject(ThreatStoreService);
   private auth       = inject(AuthService);
   private destroyRef = inject(DestroyRef);
+  private injector   = inject(Injector);
+  private host       = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly drawer = new DrawerResize(420, DRAWER_MIN, DRAWER_MAX);
 
   readonly activeTab    = signal<AlertTab>('main');
@@ -79,6 +98,12 @@ export class Alerts implements OnInit {
   readonly investigationView = signal<InvestigationView>('mine');
   /** The server's reason when a take or dismiss is refused (403 or 409). */
   readonly actionError = signal<string | null>(null);
+  /** The alert the Close dialog is open for, or null. */
+  readonly closing = signal<ThreatAlert | null>(null);
+  readonly closeBusy = signal(false);
+  /** The server's 422 reason, shown inside the dialog. */
+  readonly closeError = signal<string | null>(null);
+  private closeTrigger: HTMLElement | null = null;
   readonly me = computed(() => this.auth.currentUser()?.username ?? null);
   readonly sevFilter    = signal<SevFilter>('all');
   readonly sourceFilter = signal<DetectionSource | 'all'>('all');
@@ -165,9 +190,10 @@ export class Alerts implements OnInit {
     }
   });
 
-  /** Take or dismiss: the same rule as the server (permissions.ts). */
+  /** Take or close: the same rule as the server (permissions.ts). */
   readonly canChange = (alert: ThreatAlert) => canChangeAlert(this.auth.currentUser(), alert).allowed;
   readonly ownedByMe = (alert: ThreatAlert) => (alert.owner ?? null) !== null && alert.owner === this.me();
+  readonly verdictLabel = (v: AlertVerdict | null | undefined) => (v ? ALERT_VERDICT_LABELS[v] : 'No verdict');
 
   readonly severityColor = (sev: string) => SEVERITY_COLORS[sev] ?? SEVERITY_COLORS['low'];
   readonly severityTextColor = (sev: string) => SEVERITY_TEXT_COLORS[sev] ?? SEVERITY_TEXT_COLORS['low'];
@@ -264,22 +290,70 @@ export class Alerts implements OnInit {
       });
   }
 
-  dismiss(id: string, event: Event) {
+  /** Close: opens the dialog for a verdict and a summary. The button that
+   *  opened it gets focus back when the dialog is cancelled. */
+  openClose(alert: ThreatAlert, event: Event) {
     event.stopPropagation();
     this.actionError.set(null);
-    this.store.dismissAlert(id)
+    this.closeError.set(null);
+    this.closeTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    this.closing.set(alert);
+  }
+
+  cancelClose() {
+    if (this.closeBusy()) return;
+    this.closing.set(null);
+    this.closeError.set(null);
+    this.restoreFocus();
+  }
+
+  confirmClose(choice: CloseAlertChoice) {
+    const alert = this.closing();
+    if (!alert || this.closeBusy()) return;
+    const id = alert.id;
+    this.closeBusy.set(true);
+    this.closeError.set(null);
+    this.store.closeAlert(id, choice.verdict, choice.summary)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: updated => {
+          this.closeBusy.set(false);
+          this.closing.set(null);
           this.store.alerts.update(list => list.filter(a => a.id !== id));
           // Moves to Closed now, so its count is right without a reload.
           if (updated?.status === 'dismissed') {
             this.dismissedAlerts.update(list => [updated, ...list.filter(a => a.id !== id)]);
           }
           if (this.selectedAlert()?.id === id) this.selectedAlert.set(null);
+          this.restoreFocus();
         },
-        error: (err: unknown) => this.onRefused(err),
+        error: (err: unknown) => {
+          this.closeBusy.set(false);
+          if (err instanceof HttpErrorResponse && err.status === 422) {
+            // The body was refused: keep the dialog open with the reason.
+            this.closeError.set(validationMessage(err.error?.detail));
+            return;
+          }
+          this.closing.set(null);
+          this.onRefused(err);
+          this.restoreFocus();
+        },
       });
+  }
+
+  /** Back to the Close button, or to the list when the card has gone
+   *  (closed, or moved by a reload). */
+  private restoreFocus() {
+    const trigger = this.closeTrigger;
+    this.closeTrigger = null;
+    // After the next render, so a closed card is already gone.
+    afterNextRender(() => {
+      if (trigger?.isConnected) {
+        trigger.focus();
+      } else {
+        this.host.nativeElement.querySelector<HTMLElement>('#alerts-tabpanel')?.focus();
+      }
+    }, { injector: this.injector });
   }
 
   /** Someone else took or closed the alert first (403 or 409): show the

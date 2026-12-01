@@ -8,6 +8,7 @@ check must answer before validation (a non-owner gets 403, not a 422 that
 describes the data), the field is typed loosely and the route validates it.
 """
 from __future__ import annotations
+import unicodedata
 from typing import Any, ClassVar, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr, model_validator
@@ -63,8 +64,41 @@ class OwnPasswordBody(_Body):
 
 # ── Alerts ────────────────────────────────────────────────────
 
+ALERT_SUMMARY_MAX = 280      # characters (code points) after trimming
+_ALERT_SUMMARY_RAW_MAX = 1000
+# Bidi overrides and isolates: they can make a summary display as other text.
+_BIDI_CONTROLS = frozenset("‪‫‬‭‮⁦⁧⁨⁩")
+
+
+def alert_summary_problem(summary: str) -> Optional[str]:
+    """Why a trimmed close summary is refused, or None."""
+    if len(summary) > ALERT_SUMMARY_MAX:
+        return f"summary is limited to {ALERT_SUMMARY_MAX} characters"
+    if any(unicodedata.category(c) == "Cc" or c in _BIDI_CONTROLS for c in summary):
+        return "summary cannot contain control characters"
+    return None
+
+
 class AlertPatch(_Body):
+    """Take ("acknowledged") or close ("dismissed"). A close may carry a
+    verdict and a short summary; neither is allowed with any other status.
+    The verdict is optional here (API clients may close without one); the UI
+    always sends one."""
     status: Literal["acknowledged", "dismissed"]
+    verdict: Optional[Literal["true_positive", "false_positive", "benign"]] = None
+    summary: Optional[StrictStr] = Field(None, max_length=_ALERT_SUMMARY_RAW_MAX)
+
+    @model_validator(mode="after")
+    def _close_fields(self):
+        if self.status != "dismissed" and (self.verdict is not None or self.summary is not None):
+            raise ValueError("verdict and summary are allowed only with status dismissed")
+        if self.summary is not None:
+            trimmed = self.summary.strip()
+            problem = alert_summary_problem(trimmed)
+            if problem:
+                raise ValueError(problem)
+            self.summary = trimmed or None
+        return self
 
 
 # ── Behavioral settings ───────────────────────────────────────

@@ -115,7 +115,7 @@
         <div class="action-error" role="alert">{{ actionError() }}</div>
       }
 
-      <div class="alerts-list" id="alerts-tabpanel" role="tabpanel"
+      <div class="alerts-list" id="alerts-tabpanel" role="tabpanel" tabindex="-1"
            [attr.aria-labelledby]="'alerts-tab-' + activeTab()">
         @if (loading()) {
           @for (i of [1,2,3,4,5]; track i) {
@@ -166,7 +166,11 @@
                   @if (!caseMap()[alert.id]) {
                     <button class="act-btn act-case"  (click)="createCase(alert.id, $event)">Create Case</button>
                   }
-                  <button class="act-btn act-dismiss" (click)="dismiss(alert.id, $event)">Dismiss</button>
+                  <button type="button" class="act-btn act-dismiss"
+                          [attr.aria-label]="'Close alert ' + alert.type + (alert.ip ? ' from ' + alert.ip : '')"
+                          title="Close this alert with a verdict"
+                          aria-haspopup="dialog"
+                          (click)="openClose(alert, $event)">Close</button>
                 } @else if (alert.status === 'acknowledged') {
                   <span class="status-indicator owner-indicator">
                     Owner: {{ alert.owner ?? 'unknown' }}@if (ownedByMe(alert)) { (you)}
@@ -178,13 +182,28 @@
                             (click)="take(alert.id, $event)">Take over</button>
                   }
                   @if (canChange(alert)) {
-                    <button class="act-btn act-dismiss" (click)="dismiss(alert.id, $event)">Dismiss</button>
+                    <button type="button" class="act-btn act-dismiss"
+                            [attr.aria-label]="'Close alert ' + alert.type + (alert.ip ? ' from ' + alert.ip : '')"
+                            title="Close this alert with a verdict"
+                            aria-haspopup="dialog"
+                            (click)="openClose(alert, $event)">Close</button>
                   }
                 } @else if (alert.status === 'dismissed') {
-                  <span class="status-indicator dismissed-indicator">Dismissed</span>
+                  <span class="status-indicator dismissed-indicator">Closed</span>
                 }
               </div>
             </div>
+            @if (alert.status === 'dismissed') {
+              <div class="close-details">
+                <span class="verdict-badge verdict-{{ alert.verdict ?? 'none' }}">{{ verdictLabel(alert.verdict) }}</span>
+                <span class="closed-by">
+                  Closed by {{ alert.closed_by ?? 'unknown' }}@if (alert.closed_at) { · {{ timeAgo(alert.closed_at) }}}
+                </span>
+                @if (alert.summary) {
+                  <p class="close-summary">{{ alert.summary }}</p>
+                }
+              </div>
+            }
           </div>
         } @empty {
           <div class="empty-state">
@@ -213,5 +232,15 @@
     }
 
   </div>
+
+  @if (closing(); as closingAlert) {
+    <app-close-alert-dialog
+      [alert]="closingAlert"
+      [busy]="closeBusy()"
+      [serverError]="closeError()"
+      (confirmed)="confirmClose($event)"
+      (cancelled)="cancelClose()">
+    </app-close-alert-dialog>
+  }
 
 </div>

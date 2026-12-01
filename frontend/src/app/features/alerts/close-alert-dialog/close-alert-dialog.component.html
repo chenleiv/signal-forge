@@ -1,0 +1,55 @@
+<div class="close-backdrop">
+  <div class="close-dialog" role="dialog" aria-modal="true"
+       aria-labelledby="close-alert-title" aria-describedby="close-alert-desc"
+       (keydown)="onKeydown($event)">
+    <h2 id="close-alert-title" class="close-title">Close alert</h2>
+    <p id="close-alert-desc" class="close-desc">
+      {{ alert().type }}@if (alert().ip) { from {{ alert().ip }}} · {{ alert().message }}
+    </p>
+
+    <form novalidate (submit)="submit($event)">
+      <fieldset class="verdict-group" [attr.aria-invalid]="verdictMissing()"
+                [attr.aria-describedby]="verdictMissing() ? 'close-alert-verdict-error' : null">
+        <legend class="field-label">Verdict <span class="field-hint">(required)</span></legend>
+        @for (v of verdicts; track v) {
+          <label class="verdict-option" [class.checked]="verdict() === v">
+            <input type="radio" name="close-alert-verdict" [value]="v"
+                   [checked]="verdict() === v" (change)="chooseVerdict(v)">
+            <span>{{ verdictLabels[v] }}</span>
+          </label>
+        }
+        @if (verdictMissing()) {
+          <p id="close-alert-verdict-error" class="field-error" role="alert">Choose a verdict</p>
+        }
+      </fieldset>
+
+      <label class="field-label" for="close-alert-summary">
+        Summary <span class="field-hint">(optional)</span>
+      </label>
+      <textarea id="close-alert-summary" class="summary-input" rows="3"
+                [value]="summary()" (input)="onSummaryInput($event)"
+                [attr.aria-invalid]="summaryProblem() !== null"
+                aria-describedby="close-alert-counter close-alert-summary-error"></textarea>
+      <div class="summary-meta">
+        <span id="close-alert-counter" class="counter" [class.over]="remaining() < 0">
+          {{ length() }} / {{ max }}<span class="sr-only"> characters</span>
+        </span>
+        <span class="sr-only" aria-live="polite">{{ announcement() }}</span>
+      </div>
+      <p id="close-alert-summary-error" class="field-error" [hidden]="!summaryProblem()">{{ summaryProblem() }}</p>
+
+      @if (serverError()) {
+        <p class="field-error server-error" role="alert">{{ serverError() }}</p>
+      }
+
+      <div class="close-actions">
+        <button type="button" class="dlg-btn dlg-cancel" (click)="cancel()">Cancel</button>
+        <!-- aria-disabled, not disabled: the button keeps focus while the
+             request runs; submit() ignores clicks while busy. -->
+        <button type="submit" class="dlg-btn dlg-confirm" [attr.aria-disabled]="busy()">
+          {{ busy() ? 'Closing…' : 'Close alert' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -75,7 +75,7 @@ describe('Alerts: acknowledgment label and dismissed alerts', () => {
     expect(ids(el)).toEqual(['alert ALT-3']);
     const card = el.querySelector('.alert-card')!;
     expect(card.querySelectorAll('.act-btn').length).toBe(0);
-    expect(card.querySelector('.dismissed-indicator')?.textContent).toContain('Dismissed');
+    expect(card.querySelector('.dismissed-indicator')?.textContent).toContain('Closed');
   });
 
   it('leaves the shared alert list without dismissed alerts', () => {

@@ -85,10 +85,12 @@ def check_incident_patch(user: CurrentUser, incident: dict, body: dict) -> dict:
 
 
 def check_alert_patch(user: CurrentUser, alert: dict) -> None:
-    """PATCH /api/alerts/{id} (take or dismiss). A dismissed alert is closed:
-    409 for everyone. An alert nobody owns, or one the caller owns: anyone.
-    An alert someone else owns: only a manager or an admin (take over or
-    dismiss); an analyst gets 403."""
+    """PATCH /api/alerts/{id} (take, or close with an optional verdict and
+    summary). A dismissed alert is closed: 409 for everyone. An alert nobody
+    owns, or one the caller owns: anyone. An alert someone else owns: only a
+    manager or an admin (take over or close); an analyst gets 403. The body's
+    shape (verdict values, summary limits) is checked earlier, by
+    schemas.AlertPatch (422)."""
     if alert.get("status") == "dismissed":
         raise HTTPException(status_code=409, detail=ALERT_CLOSED)
     owner = alert.get("owner")

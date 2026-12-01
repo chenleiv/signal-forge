@@ -39,7 +39,7 @@ describe('Alerts: Main, Investigation and Closed tabs', () => {
             active_threats: 3, critical_alerts: 0, mttr_min: 5, top_attack_type: 'RepeatedIP', blocked_indicators: 0,
           }),
           takeAlert: (id: string) => of({ ...makeAlert(id, 'acknowledged') }),
-          dismissAlert: (id: string) => of({ ...makeAlert(id, 'dismissed') }),
+          closeAlert: (id: string) => of({ ...makeAlert(id, 'dismissed') }),
         } },
       ],
     });
@@ -130,6 +130,10 @@ describe('Alerts: Main, Investigation and Closed tabs', () => {
     const fixture = render();
     const el = fixture.nativeElement as HTMLElement;
     el.querySelector<HTMLButtonElement>('.act-dismiss')!.click();
+    fixture.detectChanges();
+    // Close opens a dialog: choose a verdict and confirm.
+    el.querySelector<HTMLInputElement>('[role="dialog"] input[type="radio"]')!.click();
+    el.querySelector<HTMLButtonElement>('[role="dialog"] .dlg-confirm')!.click();
     fixture.detectChanges();
     expect(count(tab(el, 'Main'))).toBe('1');
     expect(count(tab(el, 'Closed'))).toBe('2');

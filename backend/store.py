@@ -352,6 +352,10 @@ def _create_alert(source: str, type: str, severity: str, ip: str | None, message
         "acknowledged_at": None,
         "owner": None,
         "taken_at": None,
+        "verdict": None,
+        "summary": None,
+        "closed_by": None,
+        "closed_at": None,
         "event_timeline": _build_alert_timeline(type, now_dt, rng),
     }
     _store_alert(alert)
