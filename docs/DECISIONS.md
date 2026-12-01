@@ -16,6 +16,42 @@ to anything listed here.
 
 ---
 
+## 2026-12-01 · Demo mode keeps its own copies of taken and closed alerts
+
+**Decision.** The demo simulator (`core/services/demo-simulator.service.ts`)
+keeps a full copy of every alert taken or closed in the browser and merges
+those copies into every `/api/alerts` read until the page reloads. A kept
+copy replaces the server's copy of the same alert (never listed twice); a
+kept alert the server no longer returns is put back by `created_at`, newest
+first, without reordering the server's list. Without `include_dismissed`
+closed copies are left out, as before. The Closed tab's own loader
+(`include_dismissed=true`) gets the server list plus every kept copy and keeps
+the closed ones. Caps: 100 taken copies, the oldest-created goes first and
+never the one just taken (the server's `MAX_TAKEN_ALERTS` rule); 100 closed
+copies, the one closed longest ago goes first. A dropped copy leaves the
+alert to the server list. Permissions, 403/409/422 and Take/Close effects are
+unchanged.
+
+**Reason.** The live check after PR 5 and PR 6 found a taken alert gone from
+Investigation after about 10 minutes, with no reload. The server never
+receives demo writes, so it still sees the alert as untaken and evicts it
+once 100 newer untaken alerts arrive. The old overlay only patched alerts the
+server still returned, so the simulated state was lost. A closed alert in the
+Closed tab had the same problem. Closed copies drop by close time, not by
+creation, so the analyst's latest closes stay visible.
+
+**Alternatives rejected.**
+- Patching only alerts the server returns (the old behavior): the cause of the
+  bug.
+- Unbounded kept copies: memory grows for as long as a tab stays open.
+- Persisting in browser storage: the demo resets on reload by design.
+
+Files: `frontend/src/app/core/services/demo-simulator.service.ts`, tests in
+`demo-simulator.kept.spec.ts` and `demo-mode.interceptor.kept.spec.ts`.
+Commits: 4ca2ee6, bd8df1d.
+
+---
+
 ## 2026-11-30 · Close an alert with a verdict and a short summary
 
 **Decision.** Fourth and last step of the analyst workflow upgrade.
