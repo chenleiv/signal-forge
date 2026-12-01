@@ -34,6 +34,14 @@ const ATTACK_TYPES: readonly AttackType[] = [
   'SQLi', 'DDoS', 'BruteForce', 'PortScan', 'Malware', 'RepeatedIP', 'Escalation',
 ];
 
+/** Kept copies of alerts taken here: the server's MAX_TAKEN_ALERTS. */
+export const MAX_KEPT_TAKEN = 100;
+/** Kept copies of alerts closed here: the same size as the server's
+ *  MAX_UNTAKEN_ALERTS. The one closed longest ago goes first. */
+export const MAX_KEPT_CLOSED = 100;
+
+const createdMs = (a: ThreatAlert) => Date.parse(a.created_at) || 0;
+
 /**
  * Public demo: simulates alert, incident and IP actions in the browser and
  * overlays them on later GETs (reset on reload). `authorize` applies the
@@ -55,6 +63,10 @@ export class DemoSimulatorService {
   // Local overlay.
   private blocked        = new Map<string, boolean>();
   private alertPatches   = new Map<string, Partial<ThreatAlert>>();
+  // Full copies of alerts taken or closed here. The server never sees these
+  // writes and ages the alerts out like untaken ones, so the copies are
+  // merged into every alerts read until the page reloads.
+  private keptAlerts     = new Map<string, ThreatAlert>();
   private incCreated: Incident[] = [];
   private incPatches     = new Map<string, Partial<Incident>>();
   private incNotes       = new Map<string, IncidentNote[]>();
@@ -136,7 +148,9 @@ export class DemoSimulatorService {
         patch = { status: 'acknowledged', owner: me, taken_at: now, acknowledged_at: current?.acknowledged_at ?? now };
       }
       this.alertPatches.set(id, { ...this.alertPatches.get(id), ...patch });
-      return { body: this.currentAlert(id) ?? { id, ...this.alertPatches.get(id) } };
+      const updated = this.currentAlert(id);
+      if (updated) this.keepAlert(updated);
+      return { body: updated ?? { id, ...this.alertPatches.get(id) } };
     }
 
     if ((p = path.match(/^\/api\/alerts\/([^/]+)\/case$/)) && m === 'POST') {
@@ -187,7 +201,7 @@ export class DemoSimulatorService {
 
     if (path === '/api/alerts' && Array.isArray(body)) {
       (body as ThreatAlert[]).forEach(a => this.seenAlerts.set(a.id, a));
-      const alerts = (body as ThreatAlert[]).map(a => ({ ...a, ...this.alertPatches.get(a.id) }));
+      const alerts = this.withKeptAlerts(body as ThreatAlert[]);
       return includeDismissed ? alerts : alerts.filter(a => a.status !== 'dismissed');
     }
 
@@ -260,10 +274,45 @@ export class DemoSimulatorService {
   }
 
   /** The incident as the UI currently sees it (server copy + local overlay). */
-  /** The alert as the user sees it: last server copy plus local changes. */
+  /** The alert as the user sees it: the kept copy, or the last server copy
+   *  plus local changes. */
   private currentAlert(id: string): ThreatAlert | undefined {
-    const base = this.seenAlerts.get(id) ?? this.store.alerts().find(a => a.id === id);
+    const base = this.keptAlerts.get(id) ?? this.seenAlerts.get(id) ?? this.store.alerts().find(a => a.id === id);
     return base ? { ...base, ...this.alertPatches.get(id) } : undefined;
+  }
+
+  /** Store the alert's full copy, then trim to the caps: past
+   *  MAX_KEPT_TAKEN the oldest-created taken alert goes (as the server,
+   *  never the one just taken); past MAX_KEPT_CLOSED the one closed longest
+   *  ago goes. A dropped copy leaves the alert to the server list. */
+  private keepAlert(alert: ThreatAlert): void {
+    this.keptAlerts.set(alert.id, alert);
+    const kept = [...this.keptAlerts.values()];
+    const taken = kept.filter(a => a.status === 'acknowledged' && a.id !== alert.id)
+      .sort((a, b) => createdMs(a) - createdMs(b));
+    const closed = kept.filter(a => a.status === 'dismissed')
+      .sort((a, b) => (Date.parse(a.closed_at ?? '') || 0) - (Date.parse(b.closed_at ?? '') || 0));
+    const takenTotal = taken.length + (alert.status === 'acknowledged' ? 1 : 0);
+    taken.slice(0, Math.max(0, takenTotal - MAX_KEPT_TAKEN)).forEach(a => this.keptAlerts.delete(a.id));
+    closed.slice(0, Math.max(0, closed.length - MAX_KEPT_CLOSED)).forEach(a => this.keptAlerts.delete(a.id));
+  }
+
+  /** The server list with local changes, each kept copy in place of the
+   *  server's (never twice), and kept alerts the server no longer returns
+   *  put back by creation time, newest first, as the server orders them.
+   *  The server's own order is left as it is. */
+  private withKeptAlerts(server: ThreatAlert[]): ThreatAlert[] {
+    const onServer = new Set(server.map(a => a.id));
+    const missing = [...this.keptAlerts.values()]
+      .filter(a => !onServer.has(a.id))
+      .sort((a, b) => createdMs(b) - createdMs(a));
+    const out: ThreatAlert[] = [];
+    let i = 0;
+    for (const a of server) {
+      while (i < missing.length && createdMs(missing[i]) > createdMs(a)) out.push(missing[i++]);
+      out.push(this.keptAlerts.get(a.id) ?? { ...a, ...this.alertPatches.get(a.id) });
+    }
+    return out.concat(missing.slice(i));
   }
 
   private currentIncident(id: string): Incident | undefined {
