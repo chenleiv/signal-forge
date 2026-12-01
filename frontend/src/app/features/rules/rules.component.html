@@ -43,7 +43,7 @@
           </button>
           <div class="rule-info">
             <span class="rule-name">{{ rule.name }}</span>
-            <span class="rule-meta">{{ rule.match_count }} hits · {{ rule.actions.join(' + ') }}</span>
+            <span class="rule-meta">{{ rule.match_count }} {{ rule.match_count === 1 ? 'hit' : 'hits' }} · {{ rule.actions.join(' + ') }}</span>
           </div>
           @if (manage().allowed) {
             <button class="rule-del" [attr.aria-label]="'Delete rule ' + rule.name"
