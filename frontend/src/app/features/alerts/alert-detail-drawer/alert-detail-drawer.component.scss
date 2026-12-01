@@ -39,7 +39,8 @@
 .header-meta {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  min-width: 0;
 }
 
 .drawer-label {
@@ -54,27 +55,26 @@
   font-size: 15px;
   font-weight: 600;
   color: $text;
+  overflow-wrap: anywhere;
 }
 
+// 32px square, the desktop action minimum; 44px on touch screens below.
 .close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  flex-shrink: 0;
   background: transparent;
   border: none;
   color: $secondary;
   cursor: pointer;
   font-size: 14px;
   padding: 4px 6px;
-  border-radius: 3px;
+  border-radius: 4px;
   line-height: 1;
   &:hover { color: $text; background: $border; }
-}
-
-// Tablets and phones: a 44px touch target.
-@media (max-width: $tablet) {
-  .close-btn {
-    min-width: 44px;
-    min-height: 44px;
-    flex-shrink: 0;
-  }
 }
 
 // ── Action bar ────────────────────────────────────────────────
@@ -83,31 +83,46 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 18px;
+  padding: 12px 18px;
   border-bottom: 1px solid $border;
   flex-shrink: 0;
 }
 
+// The alert card's action size (.act-btn in alerts.scss): 32px, 12px text;
+// 44px on touch screens (see the media query below).
 .action-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 12px;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 14px;
   border-radius: 4px;
   border: 1px solid $border;
   background: transparent;
   color: $secondary;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.12s;
 
-  svg { width: 13px; height: 13px; }
+  svg { width: 14px; height: 14px; flex-shrink: 0; }
 
   &:disabled { opacity: 0.5; cursor: default; }
   &:not(:disabled):hover { color: $text; border-color: $secondary; }
 
   &.case:not(:disabled):hover { color: $accent; border-color: $accent; }
+}
+
+// Tablets and phones: 44px touch targets.
+@media (max-width: $tablet) {
+  .close-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .action-btn {
+    min-height: 44px;
+  }
 }
 
 // ── Scrollable body ───────────────────────────────────────────
@@ -123,7 +138,7 @@
 // ── Sections ──────────────────────────────────────────────────
 
 .drawer-section {
-  padding: 14px 18px;
+  padding: 16px 18px;
   border-bottom: 1px solid $border;
 
   &:last-child { border-bottom: none; }
@@ -132,10 +147,11 @@
 // ── Description ───────────────────────────────────────────────
 
 .alert-message {
-  font-size: 12px;
+  font-size: 13px;
   color: $secondary;
-  line-height: 1.6;
+  line-height: 1.5;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .section-title {
@@ -144,29 +160,36 @@
   letter-spacing: 0.06em;
   color: $secondary;
   text-transform: uppercase;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 // ── Info grid ─────────────────────────────────────────────────
 
+// Rows align on the first line's baseline, so a key stays level with the
+// first line of a value that wraps (a long asset name). The value column
+// can shrink below its content, so long values wrap instead of widening
+// the drawer.
 .info-grid {
   display: grid;
-  grid-template-columns: 130px 1fr;
-  gap: 6px 12px;
-  align-items: center;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 10px 12px;
+  align-items: baseline;
 }
 
 .info-key {
-  font-size: 11px;
+  font-size: 12px;
   color: $secondary;
 }
 
 .info-val {
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.5;
   color: $text;
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 
   &.mono { font-family: monospace; }
 }
@@ -256,7 +279,7 @@
 }
 
 .risk-sub {
-  font-size: 9px;
+  font-size: 10px;
   color: $secondary;
 }
 
@@ -278,20 +301,22 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 // Name | bar | value | points. The name column wraps, so the row never
-// overflows the drawer at phone width.
+// overflows the drawer at phone width. The points column fits "+100 pts"
+// in 12px monospace.
 .factor-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 24px 48px;
+  grid-template-columns: minmax(0, 1fr) 64px 24px 64px;
   align-items: center;
   gap: 8px;
 }
 
 .factor-name {
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.5;
   color: $secondary;
   min-width: 0;
 }
@@ -318,17 +343,18 @@
 
 .factor-value,
 .factor-points {
-  font-size: 11px;
+  font-size: 12px;
   font-family: monospace;
   text-align: right;
+  white-space: nowrap;
 }
 
 .factor-value { color: $text; }
 .factor-points { color: $secondary; }
 
 .factor-note {
-  margin: 10px 0 0;
-  font-size: 11px;
+  margin: 12px 0 0;
+  font-size: 12px;
   line-height: 1.5;
   color: $muted;
 }
@@ -337,12 +363,13 @@
 
 .mitre-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
 }
 
 .mitre-chip {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   font-family: monospace;
   padding: 4px 10px;
@@ -353,8 +380,10 @@
 }
 
 .mitre-type {
-  font-size: 12px;
+  font-size: 13px;
   color: $secondary;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 // ── Timeline ──────────────────────────────────────────────────
@@ -368,14 +397,16 @@
 .tl-entry {
   display: flex;
   gap: 12px;
-  padding: 8px 0;
+  padding: 10px 0;
   position: relative;
 
+  // Connector from below this entry's icon (10px padding + 24px icon + 4px)
+  // to the next entry.
   &:not(:last-child)::before {
     content: '';
     position: absolute;
     left: 11px;
-    top: 28px;
+    top: 38px;
     bottom: 0;
     width: 1px;
     background: $border;
@@ -403,25 +434,28 @@
 
 .tl-body {
   flex: 1;
+  min-width: 0;
   padding-top: 3px;
 }
 
 .tl-event {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: $text;
 }
 
 .tl-desc {
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.5;
   color: $secondary;
-  margin-top: 2px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 
 .tl-time {
-  font-size: 10px;
+  font-size: 12px;
   color: $secondary;
-  margin-top: 2px;
+  margin-top: 4px;
   font-family: monospace;
 }
 

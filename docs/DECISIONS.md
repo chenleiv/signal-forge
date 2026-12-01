@@ -16,6 +16,53 @@ to anything listed here.
 
 ---
 
+## 2026-12-01 · Alert detail drawer: the alert card sizes
+
+**Decision.** The alert detail drawer
+(`features/alerts/alert-detail-drawer/alert-detail-drawer.component.scss`)
+follows the alert card rules from "Alerts page: minimum text sizes and 32px
+actions" (2026-11-29). Styles only; no template, data or behavior change.
+- Actions (Create/View Case, Investigate IP, Hunt IP) use the card action
+  size: at least 32px tall, 12px text, `padding: 0 14px`; 44px at `$tablet`
+  and below. The close button is at least 32px square on desktop (it was
+  about 22px) and keeps 44px at `$tablet` and below.
+- Text is at least 12px: summary keys, risk factors, the factor note, the
+  MITRE chip, timeline descriptions and times. Summary values, the
+  description, the MITRE type and timeline events are 13px, with 1.5 line
+  height on wrapping text. Uppercase labels and badges stay 10px; the
+  gauge's "/ 100" goes from 9px to 10px.
+- More space, with the card spacing values: sections 16px 18px, summary
+  rows 10px apart, factor rows 8px, section titles 12px above their content,
+  timeline entries 10px (the connector line moves with them).
+- Small fixes in the drawer: summary rows align on the baseline, so a key
+  stays level with the first line of a wrapped value (it was centered on a
+  two-line asset name); long titles, values, descriptions and the MITRE type
+  wrap (`minmax(0, 1fr)`, `min-width: 0`, `overflow-wrap: anywhere`) instead
+  of pushing the close button aside; the factor points column grows from
+  48px to 64px so "+NN pts" fits at 12px.
+
+**Reason.** The drawer actions were about 25px tall with 11px text, below the
+44px touch target on tablets and phones, and most drawer text was 10 to 11px,
+denser than the queue next to it.
+
+**Alternatives rejected.**
+- A density toggle: left out (owner decision, as for the cards).
+- Take and Close in the drawer: they live on the cards only; adding them
+  would change behavior, which is out of scope.
+
+**Not verified.** How the taller drawer feels with long real timelines; on
+phones the action bar wraps to two rows. Screen reader output is unchanged.
+
+Tests: new `frontend/e2e/alert-drawer-sizing.e2e.ts` (font sizes, action and
+close button sizes with `>= 44` on phone and tablet and `>= 32` on desktop,
+no tolerance, and long values staying inside the drawer). It stubs the same
+endpoints as `alerts-sizing.e2e.ts` and waits for every animation inside the
+drawer, and for the cards' slide-in, to finish before it measures. Before
+the style change it failed on phone (values 12px, actions 25px). Tablet
+with `--repeat-each=30`: 90 of 90 passed. No existing test changed.
+
+---
+
 ## 2026-12-01 · Demo mode keeps its own copies of taken and closed alerts
 
 **Decision.** The demo simulator (`core/services/demo-simulator.service.ts`)
