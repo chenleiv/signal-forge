@@ -123,6 +123,26 @@ describe('CloseAlertDialogComponent', () => {
     expect(live()).toBe('5 characters over the limit');
   });
 
+  it('uses the singular only for exactly 1 character', () => {
+    const counter = () => el.querySelector('#close-alert-counter')!.textContent!.replace(/\s+/g, ' ').trim();
+    const live = () => el.querySelector('[aria-live="polite"]')!.textContent!.trim();
+    const cases: [number, string][] = [
+      [0, ''],
+      [1, ''],
+      [2, ''],
+      [278, '2 characters left'],
+      [279, '1 character left'],
+      [280, '0 characters left'],
+      [281, '1 character over the limit'],
+      [282, '2 characters over the limit'],
+    ];
+    for (const [n, announced] of cases) {
+      type('x'.repeat(n));
+      expect(counter()).toBe(`${n} / 280 characters`);
+      expect(live()).toBe(announced);
+    }
+  });
+
   it('refuses control characters in the summary', () => {
     pick(0);
     type('before\u0007after');

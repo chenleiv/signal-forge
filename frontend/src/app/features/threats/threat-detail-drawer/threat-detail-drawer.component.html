@@ -243,7 +243,7 @@
                 </div>
                 <div class="enrich-item">
                   <span class="meta-label">Ports Scanned</span>
-                  <span class="meta-val mono">{{ latestEvent.ports_scanned?.length }} ports</span>
+                  <span class="meta-val mono">{{ latestEvent.ports_scanned?.length }} {{ latestEvent.ports_scanned?.length === 1 ? 'port' : 'ports' }}</span>
                 </div>
                 <div class="enrich-item full-width">
                   <span class="meta-label">Port Range</span>
@@ -305,7 +305,7 @@
                   </div>
                   <div class="related-right">
                     <span class="related-score" [style.color]="scoreTextColor(r.score)">{{ r.score }}</span>
-                    <span class="related-events">{{ r.event_count }} events</span>
+                    <span class="related-events">{{ r.event_count }} {{ r.event_count === 1 ? 'event' : 'events' }}</span>
                   </div>
                 </div>
               }

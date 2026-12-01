@@ -79,7 +79,7 @@
             <div class="saved-item" tabindex="0" (click)="loadHunt(hunt)" (keydown.enter)="loadHunt(hunt)">
               <div class="saved-left">
                 <span class="saved-name">{{ hunt.name }}</span>
-                <span class="saved-meta">{{ hunt.result_count }} results · {{ hunt.created_at | date:'HH:mm' }}</span>
+                <span class="saved-meta">{{ hunt.result_count }} {{ hunt.result_count === 1 ? 'result' : 'results' }} · {{ hunt.created_at | date:'HH:mm' }}</span>
                 <span class="saved-owner">by {{ hunt.created_by ?? 'unknown' }}</span>
               </div>
               @if (canDelete(hunt)) {
@@ -106,7 +106,7 @@
     } @else {
       <div class="results-header">
         <span class="results-title">RESULTS</span>
-        <span class="results-count">{{ total() }} events found
+        <span class="results-count">{{ total() }} {{ total() === 1 ? 'event' : 'events' }} found
           @if (total() > results().length) {
             <span class="results-limit">(showing {{ results().length }})</span>
           }

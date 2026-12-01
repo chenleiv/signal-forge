@@ -27,7 +27,10 @@ export interface CloseAlertChoice {
  *  reader is not interrupted on every key. */
 const ANNOUNCE_WITHIN = 20;
 
-const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled])';
+/** "1 character", "0 characters", "2 characters". */
+const characters = (n: number) => `${n} ${n === 1 ? 'character' : 'characters'}`;
+
+const FOCUSABLE ='button:not([disabled]), textarea:not([disabled]), input:not([disabled])';
 
 /**
  * Close an alert with a verdict (required) and a short summary (optional).
@@ -71,8 +74,8 @@ export class CloseAlertDialogComponent {
   readonly summaryProblem = computed(() => alertSummaryProblem(this.normalised()));
   readonly announcement = computed(() => {
     const left = this.remaining();
-    if (left < 0) return `${-left} characters over the limit`;
-    return left <= ANNOUNCE_WITHIN ? `${left} characters left` : '';
+    if (left < 0) return `${characters(-left)} over the limit`;
+    return left <= ANNOUNCE_WITHIN ? `${characters(left)} left` : '';
   });
 
   constructor() {

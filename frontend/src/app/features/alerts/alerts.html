@@ -75,7 +75,7 @@
 
       <div class="alerts-header">
         <span class="alerts-title">Alerts</span>
-        <span class="count-badge">{{ filtered().length }} alerts</span>
+        <span class="count-badge">{{ filtered().length }} {{ filtered().length === 1 ? 'alert' : 'alerts' }}</span>
       </div>
 
       <div class="alert-tabs" role="tablist" aria-label="Alert queues">
