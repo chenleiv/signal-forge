@@ -47,6 +47,9 @@
       </button>
     }
   </div>
+  @if (caseError()) {
+    <p class="case-error" role="alert">{{ caseError() }}</p>
+  }
 
   <div class="drawer-body">
 

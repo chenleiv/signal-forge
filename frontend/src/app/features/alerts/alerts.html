@@ -225,9 +225,11 @@
         </div>
         <app-alert-detail-drawer
           [alert]="selectedAlert()"
-          [canCreateCase]="canChange(selectedAlert()!)"
+          [canCreateCase]="canCreateCase(selectedAlert()!)"
+          [caseError]="drawerCaseError()"
           (closed)="closeDrawer()"
-          (caseCreated)="onCaseCreated(selectedAlert()!.id, $event)">
+          (caseCreated)="onCaseCreated(selectedAlert()!.id, $event)"
+          (caseFailed)="onCaseFailed($event)">
         </app-alert-detail-drawer>
       </div>
     }

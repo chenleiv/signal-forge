@@ -16,6 +16,43 @@ to anything listed here.
 
 ---
 
+## 2026-12-02 · Create Case in the alert drawer explains a refusal
+
+**Decision.** When Create Case in the alert drawer fails, the drawer hands
+the error to the page (`caseFailed`), and the page answers as for Take and
+Close (`features/alerts/alerts.ts`, `onCaseFailed`):
+- `403` or `409` (someone took or closed the alert meanwhile): the server's
+  reason; `404` (the alert is gone): "This alert is no longer available; the
+  list was reloaded". The active list reloads, and on a `409` the Closed tab
+  too. The drawer then shows the reloaded copy of its alert when a list has
+  it, and Create Case stays hidden for that alert until the drawer closes or
+  another alert is opened.
+- `429`, a `5xx`, a network error or anything else: "Too many requests.
+  Wait a moment, then try again." or "Could not create the case. Try
+  again."; the button stays, nothing reloads.
+- The message shows inside the drawer, under its actions (`role="alert"`),
+  not above the list: on phones the drawer covers the list. It clears when
+  the drawer closes or another alert is opened.
+- After any refused Take or Close the drawer also shows the reloaded copy of
+  its alert (before, it kept the copy from when it was opened).
+
+**Reason.** The drawer ignored the error: the button reset with no message,
+so the analyst could not tell a race from a fault and kept clicking.
+
+**Alternatives rejected.**
+- The message above the list: hidden behind the drawer on phones.
+- Closing the drawer on a refusal: the analyst loses the context they were
+  reading.
+- Mapping the errors inside the drawer: a second copy of the page's rules.
+
+Tests: new `frontend/src/app/features/alerts/alerts.case-refused.spec.ts`,
+`alert-detail-drawer/alert-detail-drawer.case-error.spec.ts` and
+`frontend/e2e/alerts-case-refused.e2e.ts` (demo mode: the alert is closed by
+someone else while the drawer is open; waits for one alerts poll; no sizes
+measured). No existing test changed.
+
+---
+
 ## 2026-12-02 · Unit tests: no Vitest module cache
 
 **Decision.** `ng test` reads `frontend/vitest-base.config.ts` (`angular.json`,
@@ -122,7 +159,8 @@ simple.
   worker.
 - The drawer does not show a message when Create Case is refused by a race
   (the button resets); the card's Create Case shows only on new alerts, as
-  before.
+  before. (Fixed, 2026-12-02: see "Create Case in the alert drawer explains
+  a refusal".)
 
 Tests: new `backend/tests/test_alerts_expected_owner.py`,
 `backend/tests/test_alert_case_owner.py` (memory and database),
