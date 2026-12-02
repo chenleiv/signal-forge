@@ -1,6 +1,7 @@
 """The shared RBAC permission matrix (testing/permission-matrix.json), run
 against the real API for every role: allow -> 2xx, deny -> 403 and nothing
-changed. Runs twice: in-memory storage and a real database, so the two
+changed, conflict -> 409 and nothing changed. A case's optional
+`alert_status` sets the alert's status first (dismissed: closed). Runs twice: in-memory storage and a real database, so the two
 storage paths cannot drift apart.
 
 The frontend runs the same file through its client-side permission check
@@ -115,6 +116,8 @@ def test_permission_matrix(case, storage):
     people = PEOPLE[case["role"]]
     owner = {"self": people["self"], "other": people["other"], "none": None, None: None}[case["owner"]]
     names = {**people, **_fixtures(owner)}
+    if case.get("alert_status"):
+        store._find_alert(names["alert"])["status"] = case["alert_status"]
     client = session_client(people["self"], case["role"])
     before = _state()
 
@@ -123,5 +126,6 @@ def test_permission_matrix(case, storage):
     if case["expect"] == "allow":
         assert 200 <= r.status_code < 300, f"expected success, got {r.status_code}: {r.text}"
     else:
-        assert r.status_code == 403, f"expected 403, got {r.status_code}: {r.text}"
-        assert _state() == before, "a denied request changed something"
+        expected = {"deny": 403, "conflict": 409}[case["expect"]]
+        assert r.status_code == expected, f"expected {expected}, got {r.status_code}: {r.text}"
+        assert _state() == before, "a refused request changed something"

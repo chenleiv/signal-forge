@@ -76,11 +76,13 @@ describe('permission matrix (shared with the backend)', () => {
         mitre_tags: [], notes: [], completed_tasks: [],
       } as Incident]);
       sim.overlay('/api/hunts', [{ id: 'h1', name: 'h', query: {}, created_at: 'x', result_count: 0, created_by: owner }]);
-      // The alert: new when there is no owner, else taken by the owner (as in the backend fixture).
+      // The alert: new when there is no owner, else taken by the owner (as in
+      // the backend fixture); a case's alert_status (dismissed) overrides it.
+      const alertStatus = ('alert_status' in c ? c.alert_status : undefined) ?? (owner ? 'acknowledged' : 'new');
       sim.overlay('/api/alerts', [{
         id: 'ALT-1', source: 'rule', detection_source: 'sigma_rule', type: 'SQLi', severity: 'high', ip: '9.9.9.9',
         country: 'x', country_code: 'XX', affected_asset: 'x', mitre_technique: 'T1190', confidence_score: 50,
-        risk_score: 50, message: 'matrix alert', status: owner ? 'acknowledged' : 'new', created_at: 'x',
+        risk_score: 50, message: 'matrix alert', status: alertStatus, created_at: 'x',
         acknowledged_at: null, owner, event_timeline: [],
       } as ThreatAlert]);
       const names = {
@@ -90,7 +92,11 @@ describe('permission matrix (shared with the backend)', () => {
       const path = fill(c.path, names);
       const req = new HttpRequest(c.method as 'POST', path, fill(c.body, names));
 
-      expect(sim.authorize(req, path).allowed).toBe(c.expect === 'allow');
+      const decision = sim.authorize(req, path);
+      expect(decision.allowed).toBe(c.expect === 'allow');
+      // A conflict is a 409; a deny is a 403 (no status).
+      if (c.expect === 'conflict') expect(decision.allowed === false && decision.status).toBe(409);
+      if (c.expect === 'deny') expect(decision.allowed === false && decision.status).toBeUndefined();
     },
   );
 });
