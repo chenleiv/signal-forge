@@ -36,11 +36,17 @@ const ATTACK_TYPES: readonly AttackType[] = [
 
 /** Kept copies of alerts taken here: the server's MAX_TAKEN_ALERTS. */
 export const MAX_KEPT_TAKEN = 100;
-/** Kept copies of alerts closed here: the same size as the server's
- *  MAX_UNTAKEN_ALERTS. The one closed longest ago goes first. */
+/** Kept copies of alerts closed here. The one closed longest ago goes first. */
 export const MAX_KEPT_CLOSED = 100;
+/** New and closed alerts shown together: the server's MAX_UNTAKEN_ALERTS. */
+export const MAX_UNTAKEN = 100;
 
 const createdMs = (a: ThreatAlert) => Date.parse(a.created_at) || 0;
+const closedMs = (a: ThreatAlert) => Date.parse(a.closed_at ?? '') || 0;
+/** The server's eviction order for new and closed alerts
+ *  (store._untaken_age_key): a closed alert by its close time. */
+const untakenAgeMs = (a: ThreatAlert) =>
+  a.status === 'dismissed' && a.closed_at ? closedMs(a) : createdMs(a);
 
 /**
  * Public demo: simulates alert, incident and IP actions in the browser and
@@ -67,6 +73,10 @@ export class DemoSimulatorService {
   // writes and ages the alerts out like untaken ones, so the copies are
   // merged into every alerts read until the page reloads.
   private keptAlerts     = new Map<string, ThreatAlert>();
+  // Alerts closed here whose kept copy was evicted while the server still
+  // returns them (as new): hidden, as the server would have removed them.
+  // An id leaves the set once the server stops returning it.
+  private droppedClosed  = new Set<string>();
   private incCreated: Incident[] = [];
   private incPatches     = new Map<string, Partial<Incident>>();
   private incNotes       = new Map<string, IncidentNote[]>();
@@ -273,7 +283,6 @@ export class DemoSimulatorService {
     return { ...incident, existing: false };
   }
 
-  /** The incident as the UI currently sees it (server copy + local overlay). */
   /** The alert as the user sees it: the kept copy, or the last server copy
    *  plus local changes. */
   private currentAlert(id: string): ThreatAlert | undefined {
@@ -284,25 +293,42 @@ export class DemoSimulatorService {
   /** Store the alert's full copy, then trim to the caps: past
    *  MAX_KEPT_TAKEN the oldest-created taken alert goes (as the server,
    *  never the one just taken); past MAX_KEPT_CLOSED the one closed longest
-   *  ago goes. A dropped copy leaves the alert to the server list. */
+   *  ago goes. A dropped copy takes its local changes with it, so a dropped
+   *  taken alert the server still returns shows as new again, and a
+   *  dropped closed alert is hidden (dropClosed). */
   private keepAlert(alert: ThreatAlert): void {
     this.keptAlerts.set(alert.id, alert);
     const kept = [...this.keptAlerts.values()];
     const taken = kept.filter(a => a.status === 'acknowledged' && a.id !== alert.id)
       .sort((a, b) => createdMs(a) - createdMs(b));
     const closed = kept.filter(a => a.status === 'dismissed')
-      .sort((a, b) => (Date.parse(a.closed_at ?? '') || 0) - (Date.parse(b.closed_at ?? '') || 0));
+      .sort((a, b) => closedMs(a) - closedMs(b));
     const takenTotal = taken.length + (alert.status === 'acknowledged' ? 1 : 0);
-    taken.slice(0, Math.max(0, takenTotal - MAX_KEPT_TAKEN)).forEach(a => this.keptAlerts.delete(a.id));
-    closed.slice(0, Math.max(0, closed.length - MAX_KEPT_CLOSED)).forEach(a => this.keptAlerts.delete(a.id));
+    taken.slice(0, Math.max(0, takenTotal - MAX_KEPT_TAKEN)).forEach(a => this.dropKept(a.id));
+    closed.slice(0, Math.max(0, closed.length - MAX_KEPT_CLOSED)).forEach(a => this.dropClosed(a.id));
+  }
+
+  /** Forget a kept copy and its local changes, so the cap really holds. */
+  private dropKept(id: string): void {
+    this.keptAlerts.delete(id);
+    this.alertPatches.delete(id);
+  }
+
+  /** A closed alert evicted: gone from every list, like on the server. */
+  private dropClosed(id: string): void {
+    this.dropKept(id);
+    this.droppedClosed.add(id);
   }
 
   /** The server list with local changes, each kept copy in place of the
    *  server's (never twice), and kept alerts the server no longer returns
    *  put back by creation time, newest first, as the server orders them.
-   *  The server's own order is left as it is. */
+   *  The server's own order is left as it is. Then the server's shared cap:
+   *  past MAX_UNTAKEN new and closed alerts, the oldest by untakenAgeMs go
+   *  (a closed copy for good, a server alert only from this list). */
   private withKeptAlerts(server: ThreatAlert[]): ThreatAlert[] {
     const onServer = new Set(server.map(a => a.id));
+    for (const id of this.droppedClosed) if (!onServer.has(id)) this.droppedClosed.delete(id);
     const missing = [...this.keptAlerts.values()]
       .filter(a => !onServer.has(a.id))
       .sort((a, b) => createdMs(b) - createdMs(a));
@@ -310,11 +336,28 @@ export class DemoSimulatorService {
     let i = 0;
     for (const a of server) {
       while (i < missing.length && createdMs(missing[i]) > createdMs(a)) out.push(missing[i++]);
+      if (this.droppedClosed.has(a.id)) continue;
       out.push(this.keptAlerts.get(a.id) ?? { ...a, ...this.alertPatches.get(a.id) });
     }
-    return out.concat(missing.slice(i));
+    return this.withinUntakenCap(out.concat(missing.slice(i)));
   }
 
+  private withinUntakenCap(list: ThreatAlert[]): ThreatAlert[] {
+    // Oldest first; on a tie the one further down the list (as the server).
+    const untaken = list
+      .map((a, index) => ({ a, index }))
+      .filter(({ a }) => a.status !== 'acknowledged')
+      .sort((x, y) => untakenAgeMs(x.a) - untakenAgeMs(y.a) || y.index - x.index);
+    const over = untaken.length - MAX_UNTAKEN;
+    if (over <= 0) return list;
+    const evicted = new Set(untaken.slice(0, over).map(({ a }) => a.id));
+    for (const id of evicted) {
+      if (this.keptAlerts.get(id)?.status === 'dismissed') this.dropClosed(id);
+    }
+    return list.filter(a => !evicted.has(a.id));
+  }
+
+  /** The incident as the UI currently sees it (server copy + local overlay). */
   private currentIncident(id: string): Incident | undefined {
     const base = this.incCreated.find(i => i.id === id) ?? this.seenIncidents.get(id);
     return base ? this.withIncidentOverlay(base) : undefined;
