@@ -160,8 +160,7 @@ export class Alerts implements OnInit {
   });
 
   /** Investigation alerts the current user owns. */
-  private readonly mineAlerts = computed(() =>
-    this.tabAlerts().investigation.filter(a => (a.owner ?? null) !== null && a.owner === this.me()));
+  private readonly mineAlerts = computed(() => this.tabAlerts().investigation.filter(this.ownedByMe));
 
   /** Counts on the Mine and All buttons, before the severity and source
    *  filters, like the tab counts. The Investigation tab always counts All. */
@@ -210,6 +209,8 @@ export class Alerts implements OnInit {
   /** Take or close: the same rule as the server (permissions.ts). */
   readonly canChange = (alert: ThreatAlert) => canChangeAlert(this.auth.currentUser(), alert).allowed;
   readonly ownedByMe = (alert: ThreatAlert) => (alert.owner ?? null) !== null && alert.owner === this.me();
+  /** "{type}" or "{type} from {ip}", for the action buttons' labels. */
+  readonly alertLabel = (alert: ThreatAlert) => alert.type + (alert.ip ? ` from ${alert.ip}` : '');
   readonly verdictLabel = (v: AlertVerdict | null | undefined) => (v ? ALERT_VERDICT_LABELS[v] : 'No verdict');
 
   readonly severityColor = (sev: string) => SEVERITY_COLORS[sev] ?? SEVERITY_COLORS['low'];

@@ -81,7 +81,7 @@ describe('Alerts: Close with a verdict', () => {
   const card = (id: string) =>
     [...el.querySelectorAll<HTMLElement>('.alert-card')].find(c => c.textContent!.includes(`alert ${id}`))!;
   const dialog = () => el.querySelector<HTMLElement>('[role="dialog"]');
-  const closeBtn = (id: string) => card(id).querySelector<HTMLButtonElement>('.act-dismiss')!;
+  const closeBtn = (id: string) => card(id).querySelector<HTMLButtonElement>('.act-close')!;
   const openDialog = (id = 'ALT-1') => {
     const btn = closeBtn(id);
     btn.focus();

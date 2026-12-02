@@ -129,7 +129,7 @@ describe('Alerts: Main, Investigation and Closed tabs', () => {
   it('moves a dismissed alert to Closed without a reload', () => {
     const fixture = render();
     const el = fixture.nativeElement as HTMLElement;
-    el.querySelector<HTMLButtonElement>('.act-dismiss')!.click();
+    el.querySelector<HTMLButtonElement>('.act-close')!.click();
     fixture.detectChanges();
     // Close opens a dialog: choose a verdict and confirm.
     el.querySelector<HTMLInputElement>('[role="dialog"] input[type="radio"]')!.click();
