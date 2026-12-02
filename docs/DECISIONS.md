@@ -16,6 +16,46 @@ to anything listed here.
 
 ---
 
+## 2026-12-02 · Unit tests: no Vitest module cache
+
+**Decision.** `ng test` reads `frontend/vitest-base.config.ts` (`angular.json`,
+`test.options.runnerConfig`), which sets `test.fsModuleCache: false`. No test
+and no setup file changed.
+
+**Reason.** Unit results flipped between runs with no code change in
+between. Vitest 5 turns on `fsModuleCache` by default and keeps it in
+`node_modules/.vitest-cache`. Its key for a module includes the file it reads
+from disk (`readFileContentToCache` in Vitest), but the Angular unit-test
+builder runs an in-memory bundle per spec with the spec's imports inlined. A
+change to an imported file leaves the spec file, and so the key, unchanged,
+and the old bundle is served. Reproduced on this branch before the fix:
+- One value in `chart-palette.ts` changed: three full runs still passed 711
+  of 711 (the mirror test in `styles.contrast.spec.ts` must fail).
+- The file restored: the next full runs failed with the changed value
+  (`expected '#06b6d5' to be '#06b6d4'`).
+- Removing `.angular/cache/.../.tsbuildinfo`, or `CI=1` (no Angular disk
+  cache), did not help; with `fsModuleCache: false` the same tree passed.
+- Test order is not the cause: eight shuffled orders (`sequence.shuffle`,
+  seeds 1 to 8) all passed.
+After the fix, two edit and restore cycles each gave 1 failure with the
+edit and 711 passed after the restore. This also fits the 2026-11-26 chart
+palette failures ("stale cache ... cause not proven"). CI installs
+`node_modules` fresh, so it never had the stale cache.
+
+**Alternatives rejected.**
+- Clearing the cache by hand: the next edit makes it stale again.
+- A custom cache key that hashes the bundle: depends on Vitest internals
+  marked experimental.
+- `isolate: true` or a fixed file order: not the cause (above).
+
+**Cost.** Modules are transformed on every run; the suite still runs in
+about 2 seconds after the build. This is an integration gap between the
+Angular builder (21.2) and Vitest 5, worth reporting upstream.
+
+Files: `frontend/vitest-base.config.ts` (new), `frontend/angular.json`.
+
+---
+
 ## 2026-12-02 · Alert owner checks: expected_owner on Take and Close, and Create Case
 
 **Decision.** Two authorization fixes from the final alerts review:
