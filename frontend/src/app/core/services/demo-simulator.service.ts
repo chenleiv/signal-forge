@@ -243,6 +243,39 @@ export class DemoSimulatorService {
     return body;
   }
 
+  /** The alerts summary as the tabs see it: Active Threats, Critical
+   *  Alerts, Top Attack and Avg time to take recomputed, as the server
+   *  does (routers/alerts.get_alerts_summary), from the overlaid list.
+   *  `serverAlerts` is the server's list with include_dismissed. Blocked
+   *  IPs is left to the server. */
+  overlaySummary(summary: unknown, serverAlerts: unknown): unknown {
+    if (!summary || typeof summary !== 'object' || !Array.isArray(serverAlerts)) return summary;
+    const all = this.overlay('/api/alerts', serverAlerts, true) as ThreatAlert[];
+    const active = all.filter(a => a.status !== 'dismissed');
+
+    // Minutes from creation to the first take; null when none was taken.
+    const deltas = all
+      .filter(a => a.acknowledged_at)
+      .map(a => (Date.parse(a.acknowledged_at!) - Date.parse(a.created_at)) / 60_000)
+      .filter(d => Number.isFinite(d));
+    const mttr = deltas.length ? Math.round(deltas.reduce((s, d) => s + d, 0) / deltas.length * 10) / 10 : null;
+
+    // The most common type; on a tie the first seen, like Counter.most_common.
+    const typeCounts = new Map<string, number>();
+    for (const a of active) typeCounts.set(a.type, (typeCounts.get(a.type) ?? 0) + 1);
+    let top = 'None';
+    let topCount = 0;
+    for (const [type, n] of typeCounts) if (n > topCount) { top = type; topCount = n; }
+
+    return {
+      ...(summary as Json),
+      active_threats: active.length,
+      critical_alerts: active.filter(a => a.severity === 'critical').length,
+      mttr_min: mttr,
+      top_attack_type: top,
+    };
+  }
+
   // ── Helpers ───────────────────────────────────────────────
 
   private openCase(

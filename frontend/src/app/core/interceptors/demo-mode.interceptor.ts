@@ -1,12 +1,13 @@
-import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpEvent, HttpInterceptorFn, HttpParams, HttpRequest, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, delay, map, of, throwError } from 'rxjs';
+import { Observable, catchError, delay, filter, forkJoin, map, of, throwError } from 'rxjs';
 import { DemoModeService } from '../services/demo-mode.service';
 import { DemoSimulatorService } from '../services/demo-simulator.service';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const PASS_THROUGH_WRITES = new Set(['/auth/login', '/auth/logout']);
 const SIMULATED_LATENCY_MS = 150;
+const ALERTS_SUMMARY = '/api/alerts/summary';
 const STATUS_TEXT: Record<403 | 409 | 422, string> = {
   403: 'Forbidden',
   409: 'Conflict',
@@ -17,6 +18,8 @@ const STATUS_TEXT: Record<403 | 409 | 422, string> = {
  * Demo mode, client side: writes are checked against the permission matrix,
  * then simulated locally (never sent); GETs get the local overlay; a server
  * 403 shows as a notice. UX only: the server enforces read-only mode anyway.
+ * The alerts summary is recomputed from the overlaid alert list, fetched
+ * with it (one extra GET, demo only), so it matches the tabs.
  */
 export const demoModeInterceptor: HttpInterceptorFn = (req, next) => {
   const demo = inject(DemoModeService);
@@ -43,9 +46,13 @@ export const demoModeInterceptor: HttpInterceptorFn = (req, next) => {
     }
   }
 
-  return next(req).pipe(
+  const response$ = demo.enabled() && req.method === 'GET' && path === ALERTS_SUMMARY
+    ? summaryWithOverlay(req, next, sim)
+    : next(req);
+
+  return response$.pipe(
     map(event =>
-      demo.enabled() && req.method === 'GET' && event instanceof HttpResponse
+      demo.enabled() && req.method === 'GET' && event instanceof HttpResponse && path !== ALERTS_SUMMARY
         ? event.clone({ body: sim.overlay(path, event.body, req.params.get('include_dismissed') === 'true') })
         : event,
     ),
@@ -60,3 +67,24 @@ export const demoModeInterceptor: HttpInterceptorFn = (req, next) => {
     }),
   );
 };
+
+/** The summary and the full alert list (include_dismissed) together, the
+ *  summary's alert counts recomputed from the overlaid list. If the list
+ *  fails, the server's summary as it is. */
+function summaryWithOverlay(
+  req: HttpRequest<unknown>,
+  next: (req: HttpRequest<unknown>) => Observable<HttpEvent<unknown>>,
+  sim: DemoSimulatorService,
+): Observable<HttpEvent<unknown>> {
+  const responseOf = (r: HttpRequest<unknown>) =>
+    next(r).pipe(filter((e): e is HttpResponse<unknown> => e instanceof HttpResponse));
+  const listReq = req.clone({
+    url: req.url.replace(ALERTS_SUMMARY, '/api/alerts'),
+    params: new HttpParams().set('include_dismissed', 'true'),
+  });
+  return forkJoin([
+    responseOf(req),
+    responseOf(listReq).pipe(catchError(() => of(null))),
+  ]).pipe(map(([summary, list]) =>
+    list ? summary.clone({ body: sim.overlaySummary(summary.body, list.body) }) : summary));
+}
