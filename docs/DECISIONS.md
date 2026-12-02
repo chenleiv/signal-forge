@@ -172,7 +172,7 @@ creation, so the analyst's latest closes stay visible.
 
 Files: `frontend/src/app/core/services/demo-simulator.service.ts`, tests in
 `demo-simulator.kept.spec.ts` and `demo-mode.interceptor.kept.spec.ts`.
-Commits: 4ca2ee6, bd8df1d.
+Commit: d134a6a (#82).
 
 ---
 
