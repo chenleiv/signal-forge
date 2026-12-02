@@ -33,6 +33,8 @@ export const DENY_REASONS = {
   alertOwner: "Only the alert's owner, a manager or an admin can change this alert",
   alertClosed: 'This alert is closed',
   alertOwnerChanged: "This alert's owner changed since you loaded it",
+  /** backend: authz.INVESTIGATION_FULL (store.MAX_TAKEN_ALERTS taken). */
+  investigationFull: '100 alerts are under investigation; close some before taking more',
 } as const;
 
 /** Roles that work on and assign any incident (backend: INCIDENT_LEADS). */

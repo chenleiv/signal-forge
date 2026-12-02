@@ -413,7 +413,9 @@ including those opened from an alert), rules with their hit counts, behavioral s
 snapshot. A case opened from an alert stays after the alert is gone.
 
 Before any restart, alerts also leave memory by the eviction rules: at most 100 new or closed alerts are kept (the
-oldest goes first, a closed alert counted from its close time), and at most 100 taken alerts. In demo mode, Take and
+oldest goes first, a closed alert counted from its close time), and at most 100 taken alerts: with 100 taken, a new
+Take is refused with `409` "100 alerts are under investigation; close some before taking more" (a manager or admin
+taking over an alert that is already taken still works), so no taken alert is dropped. In demo mode, Take and
 Close happen in the browser: those alerts are kept by the open tab (same caps) until the page reloads, not by the
 server; a reload clears them.
 

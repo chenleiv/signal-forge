@@ -16,6 +16,55 @@ to anything listed here.
 
 ---
 
+## 2026-12-02 · The 101st take is refused, not a silent drop
+
+**Decision.** Owner decision, option A. With `store.MAX_TAKEN_ALERTS` (100)
+alerts taken, `PATCH /api/alerts/{id}` with `{"status": "acknowledged"}` on
+an alert that is not taken gets `409` "100 alerts are under investigation;
+close some before taking more" (`authz.INVESTIGATION_FULL`,
+`store.taken_cap_reached`) and nothing changes. Order: `422`, `404`, `409`
+closed, `403`, `409` owner changed, then this `409`. Not refused: a manager
+or admin taking over an alert that is already taken (the count does not
+grow), taking your own alert again (no change), and Close. A close frees a
+place. `keep_taken_within_cap` stays as a safety net; through the API it
+never drops anything now.
+- **UI.** A `409` already goes through the refused-request path: the reason
+  above the list, and the list and the Closed tab reload. No UI change.
+- **Demo mode** (`DemoSimulatorService.authorize`). The same `409` once 100
+  alerts are taken as the user sees them (kept copies and server copies).
+  The kept-copy cap in `keepAlert` stays as a safety net.
+- **Permission matrix.** New rows: "take alert with 100 taken" (no owner:
+  `409` for every role; someone else's alert: analyst `403`, manager and
+  admin allowed, the takeover) and "close alert with 100 taken" (allowed).
+  Both runners read a new optional `taken_alerts` (taken in all before the
+  request) to set this up.
+
+**Reason.** Past the cap the oldest taken alert vanished with its owner and
+no message, losing an analyst's work in progress.
+
+**Alternatives rejected.**
+- A larger cap (option B): the same silent drop, later.
+- Dropping other users' alerts first (option C): still silent, and unfair to
+  them.
+- Only a counter or a warning (option D): the Investigation tab already
+  shows the total; a warning still loses data.
+
+**Test changes needing the owner's approval (not made).**
+`backend/tests/test_alerts_take_owner.py::test_taking_past_the_cap_evicts_the_oldest_taken_alert`
+asserts the old behavior (the third take with a cap of 2 evicts the oldest)
+and now fails with `409`. Proposed change: expect the third take to get
+`409` `INVESTIGATION_FULL` and all three alerts kept (the first two taken,
+the third new). Not edited without approval.
+
+Tests: new `backend/tests/test_alert_take_cap.py` and
+`frontend/src/app/core/services/demo-simulator.take-cap.spec.ts`; nine new
+rows in `testing/permission-matrix.json`. Changed for those rows (owner
+asked for the matrix row): `backend/tests/test_permission_matrix.py` and
+`frontend/src/app/core/auth/permissions.matrix.spec.ts` (the optional
+`taken_alerts` fixture only).
+
+---
+
 ## 2026-12-02 · Alerts stay in memory; the README says what a restart clears
 
 **Decision.** Owner decision, option A: no code change. Alerts stay in the
@@ -651,7 +700,10 @@ stub renamed `closeAlert`), `alerts.dismissed.spec.ts` (badge text
   lists and summary count what is kept. Nothing else reads `alerts_store`
   (the WebSocket stream does not). (Updated, 2026-12-02, #85: among new and
   dismissed alerts the oldest goes first with a dismissed alert counted
-  from its close time, not its creation time (`store._untaken_age_key`).)
+  from its close time, not its creation time (`store._untaken_age_key`).
+  Updated again, 2026-12-02: at 100 taken alerts a new take is refused with
+  `409` instead of dropping one; see "The 101st take is refused, not a
+  silent drop".)
 
 **Reason.** Analysts need to know who is working on an alert, and must not
 undo each other's work; managers and admins need to reassign stuck work.
@@ -670,6 +722,8 @@ progress on a busy feed.
 - Alerts live only in memory: a server restart clears every alert,
   including those under investigation and their owners.
 - Past 100 taken alerts the oldest taken alert is dropped without notice.
+  (Fixed, 2026-12-02: the 101st take is refused with `409`; see "The
+  101st take is refused, not a silent drop".)
 - The take check and write run as one step on the event loop (no `await`
   between them), which prevents a double take only with a **single
   uvicorn worker**, the documented setup (`build.sh`, README). There is no

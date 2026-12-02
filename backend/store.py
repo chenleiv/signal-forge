@@ -62,8 +62,9 @@ _alert_counter: int = 0
 # Alerts kept that are not taken (new or dismissed): the oldest goes first,
 # a closed alert counted from when it was closed (_untaken_age_key).
 MAX_UNTAKEN_ALERTS = 100
-# Taken (acknowledged) alerts kept, so memory stays bounded: past this the
-# oldest taken alert goes.
+# Taken (acknowledged) alerts kept, so memory stays bounded: at this many a
+# new take is refused with 409 (routers/alerts.py), never a silent drop.
+# The message authz.INVESTIGATION_FULL names the number.
 MAX_TAKEN_ALERTS = 100
 
 _blocked_ips: set[str] = set()
@@ -251,9 +252,18 @@ def _store_alert(alert: dict) -> None:
     alerts_store.appendleft(alert)
 
 
+def taken_cap_reached() -> bool:
+    """MAX_TAKEN_ALERTS alerts are taken: a new take is refused (409, see
+    routers/alerts.py), so the cap never drops one. A takeover of an
+    already taken alert does not add one."""
+    return sum(1 for a in alerts_store if _is_taken(a)) >= MAX_TAKEN_ALERTS
+
+
 def keep_taken_within_cap(just_taken: dict) -> None:
     """After an alert is taken: over MAX_TAKEN_ALERTS taken alerts, the oldest
-    taken alert goes (never the one just taken)."""
+    taken alert goes (never the one just taken). A safety net only: the take
+    route refuses a new take at the cap (taken_cap_reached), so through the
+    API nothing is over it."""
     while sum(1 for a in alerts_store if _is_taken(a)) > MAX_TAKEN_ALERTS:
         _evict_oldest(taken=True, keep=just_taken)
 

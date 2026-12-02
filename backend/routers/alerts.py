@@ -8,9 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from rate_limit import READ_LIMIT, WRITE_LIMIT, limiter
-from authz import check_alert_patch, check_alert_work
+from authz import INVESTIGATION_FULL, check_alert_patch, check_alert_work
 from schemas import AlertPatch
-from store import alerts_store, _blocked_ips, _find_alert, keep_taken_within_cap, verify_token
+from store import alerts_store, _blocked_ips, _find_alert, keep_taken_within_cap, taken_cap_reached, verify_token
 from routers.incidents import build_incident_for_ip
 from users import CurrentUser
 
@@ -45,6 +45,10 @@ async def patch_alert(request: Request, alert_id: str, body: AlertPatch, user: C
         return alert
     # Take: "acknowledged" is the API value. Taking your own alert again
     # changes nothing; a manager or admin taking over becomes the owner.
+    # A new take with MAX_TAKEN_ALERTS already taken is refused, so no taken
+    # alert is dropped silently; a takeover does not add one.
+    if alert.get("status") != "acknowledged" and taken_cap_reached():
+        raise HTTPException(status_code=409, detail=INVESTIGATION_FULL)
     if alert.get("owner") != user.username:
         now = datetime.now(timezone.utc).isoformat()
         alert["status"] = "acknowledged"
