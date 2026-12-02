@@ -16,6 +16,58 @@ to anything listed here.
 
 ---
 
+## 2026-12-02 · Rules: `ip =` needs one IP address
+
+**Decision.** A rule condition `ip =` must hold one IPv4 or IPv6 address,
+written exactly (`schemas.RuleCondition._single_address`, Python
+`ipaddress.ip_address`, no surrounding spaces); anything else is a `422`
+"ip = needs one IP address, such as 203.0.113.7 (not a range or part of an
+address; use contains for part of an address)", on create and on edit.
+`require_admin` still answers first, so a non-admin gets `403`. `ip
+contains`, the other fields and the matcher are unchanged. Rules already
+stored are not changed or checked: they load as before and can be disabled
+or deleted without being fixed.
+- **Client mirror** (`core/auth/permissions.ts`: `isIpAddress`,
+  `ruleConditionProblem`, `checkRuleBody`). The Rules editor shows the
+  reason under the condition (`role="alert"`, `aria-invalid`,
+  `aria-describedby`) once a value is typed, keeps Save disabled while any
+  condition would be refused, and now shows the server's reason when a save
+  is refused (before, a failed save did nothing visible). Demo mode answers
+  the same `422` after the admin check. IPv6 in the browser is checked with
+  the URL parser, which refuses a zone (`fe80::1%eth0`) that Python
+  accepts; the server decides.
+- **"Malware Indicator"** (owner decision: option (c) + (d)). The stored
+  rule compares `ip = 192.168.0.0/16`. It is not in any seed, migration or
+  code (`git log -S`): it is a row in the production database, created
+  through the Rules page or API, read from the live demo on 2026-11-29.
+  `store._eval_condition` compares `=` as an exact string, so it never
+  fired. Even an `in range` operator would not make it fire: the live feed
+  keeps public addresses only (`simulation._clean_ips`) and the demo
+  streams documentation ranges, so no event comes from 192.168.0.0/16. The
+  owner removes the row in production; this change stops new ones.
+
+**Reason.** A rule that can never match looks like coverage that is not
+there.
+
+**Alternatives rejected.**
+- Editing the row from code (a data migration): startup must never change
+  stored data, and the owner removes it.
+- A CIDR or `in range` operator (option (b)): a new operator in the schema,
+  matcher, editor and demo, and it would not make this rule fire. Left for
+  when range rules are wanted.
+- Making `=` match ranges: silently changes the meaning of every stored
+  rule.
+
+**Permission matrix.** No change: who may write rules is unchanged.
+
+Tests: new `backend/tests/test_rule_ip_equals.py`,
+`frontend/src/app/features/rules/rules.component.ip-equals.spec.ts`,
+`frontend/src/app/core/services/demo-simulator.rules.spec.ts`. No existing
+test changed (`test_request_limits.py`'s 65-character `ip =` value is still
+a `422`).
+
+---
+
 ## 2026-12-02 · Failed Take and Close checked against a real server
 
 **Decision.** The `404`, `429` and `5xx` paths of Take and Close, so far

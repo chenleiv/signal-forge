@@ -117,13 +117,19 @@
                 } @else {
                   <input class="cond-input" [value]="cond.value"
                          (input)="updateConditionValue($index, $any($event.target).value)"
-                         [placeholder]="cond.field === 'score' ? '0–100' : 'value'" />
+                         [attr.aria-label]="'Condition ' + ($index + 1) + ' value'"
+                         [attr.aria-invalid]="conditionProblem(cond) ? 'true' : null"
+                         [attr.aria-describedby]="conditionProblem(cond) ? 'cond-error-' + $index : null"
+                         [placeholder]="cond.field === 'score' ? '0–100' : cond.field === 'ip' && cond.operator === '=' ? 'e.g. 203.0.113.7' : 'value'" />
                 }
 
                 <button class="cond-del" [attr.aria-label]="'Remove condition ' + ($index + 1)"
                         (click)="removeCondition($index)"
                         [disabled]="editConditions().length === 1">✕</button>
               </div>
+              @if (conditionProblem(cond); as problem) {
+                <p class="cond-error" [id]="'cond-error-' + $index" role="alert">{{ problem }}</p>
+              }
             }
           </div>
           <button class="btn-add-cond" (click)="addCondition()">+ Add Condition</button>
@@ -149,10 +155,13 @@
 
         </fieldset>
 
+        @if (saveError()) {
+          <p class="save-error" role="alert">{{ saveError() }}</p>
+        }
         @if (manage().allowed) {
           <div class="editor-footer">
             <button class="btn-cancel" (click)="cancel()">Cancel</button>
-            <button class="btn-save" (click)="save()" [disabled]="!editName().trim()">
+            <button class="btn-save" (click)="save()" [disabled]="!editName().trim() || hasConditionProblem()">
               {{ isNew() ? 'Create Rule' : 'Save Changes' }}
             </button>
           </div>

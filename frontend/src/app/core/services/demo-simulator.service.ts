@@ -7,6 +7,7 @@ import {
   canChangeAlert,
   canPatchAlert,
   checkAlertPatchBody,
+  checkRuleBody,
   canManageConfiguration,
   canCreateUser,
   canDeleteHunt,
@@ -93,7 +94,12 @@ export class DemoSimulatorService {
     let p: RegExpMatchArray | null;
 
     if (/^\/api\/(rules(\/[^/]+)?|behavioral\/settings)$/.test(path) && m !== 'GET') {
-      return canManageConfiguration(user);
+      const decision = canManageConfiguration(user);
+      // As on the server: require_admin (403) first, then the body (422).
+      if (decision.allowed && /^\/api\/rules(\/[^/]+)?$/.test(path) && body && typeof body === 'object') {
+        return checkRuleBody(body as Record<string, unknown>);
+      }
+      return decision;
     }
     if (path === '/api/users' && m === 'POST') return canCreateUser(user, body);
     if ((p = path.match(/^\/api\/users\/([^/]+)$/))) {

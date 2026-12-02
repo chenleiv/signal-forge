@@ -9,8 +9,23 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ThreatStoreService } from '../../core/services/threat-store.service';
 import { AuthService } from '../../core/services/auth';
-import { canManageConfiguration } from '../../core/auth/permissions';
+import { HttpErrorResponse } from '@angular/common/http';
+import { canManageConfiguration, ruleConditionProblem } from '../../core/auth/permissions';
 import { DetectionRule, RuleCondition, RuleAction, ATTACK_TYPES, REGIONS } from '../../shared/models/threat.models';
+
+/** A refused save: the server's reason (a 403 or 422 string detail, or the
+ *  first message of a 422 list, "Value error, " removed), else a retry. */
+function saveErrorMessage(err: unknown): string {
+  if (err instanceof HttpErrorResponse && (err.status === 403 || err.status === 422)) {
+    const detail: unknown = err.error?.detail;
+    if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail)) {
+      const msg: unknown = (detail[0] as { msg?: unknown } | undefined)?.msg;
+      if (typeof msg === 'string') return msg.replace(/^Value error, /, '');
+    }
+  }
+  return 'Could not save the rule. Try again.';
+}
 
 const OPERATORS: Record<string, string[]> = {
   score:       ['>', '<', '='],
@@ -51,6 +66,14 @@ export class RulesComponent {
   readonly regions      = REGIONS;
   readonly allActions: RuleAction[] = ['alert', 'incident', 'block'];
 
+  /** Why condition `c` would be refused (422), shown once a value is typed. */
+  readonly conditionProblem = (c: RuleCondition) =>
+    String(c.value ?? '') === '' ? null : ruleConditionProblem(c);
+  /** Save stays off while any condition would be refused, typed or not. */
+  readonly hasConditionProblem = computed(() => this.editConditions().some(c => ruleConditionProblem(c) !== null));
+  /** Why the last save failed: the server's reason, or a message to retry. */
+  readonly saveError = signal<string | null>(null);
+
   readonly queryPreview = computed(() => {
     const parts = this.editConditions().map(c => `${c.field}${c.operator}${c.value}`);
     return parts.length ? parts.join(` ${this.editLogic()} `) : '—';
@@ -63,6 +86,7 @@ export class RulesComponent {
   }
 
   private loadEditor(rule?: DetectionRule) {
+    this.saveError.set(null);
     this.editName.set(rule?.name ?? '');
     this.editLogic.set(rule?.logic ?? 'AND');
     this.editConditions.set(rule ? rule.conditions.map(c => ({ ...c })) : [{ field: 'score', operator: '>', value: 75 }]);
@@ -118,7 +142,9 @@ export class RulesComponent {
   }
 
   save() {
-    if (!this.manage().allowed) return;
+    if (!this.manage().allowed || this.hasConditionProblem()) return;
+    this.saveError.set(null);
+    const onError = (err: unknown) => this.saveError.set(saveErrorMessage(err));
     const payload = {
       name:       this.editName().trim() || 'Unnamed Rule',
       logic:      this.editLogic(),
@@ -130,18 +156,24 @@ export class RulesComponent {
     if (rule) {
       this.store.updateRule(rule.id, payload)
         .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(updated => {
-          this.rules.update(list => list.map(r => r.id === updated.id ? updated : r));
-          this.selected.set(null);
-          this.isNew.set(false);
+        .subscribe({
+          next: updated => {
+            this.rules.update(list => list.map(r => r.id === updated.id ? updated : r));
+            this.selected.set(null);
+            this.isNew.set(false);
+          },
+          error: onError,
         });
     } else {
       this.store.createRule(payload)
         .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(created => {
-          this.rules.update(list => [...list, created]);
-          this.selected.set(null);
-          this.isNew.set(false);
+        .subscribe({
+          next: created => {
+            this.rules.update(list => [...list, created]);
+            this.selected.set(null);
+            this.isNew.set(false);
+          },
+          error: onError,
         });
     }
   }

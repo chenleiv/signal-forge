@@ -8,6 +8,7 @@ check must answer before validation (a non-owner gets 403, not a 422 that
 describes the data), the field is typed loosely and the route validates it.
 """
 from __future__ import annotations
+import ipaddress
 import unicodedata
 from typing import Any, ClassVar, Literal, Optional, Union
 
@@ -155,6 +156,22 @@ RuleOperator = Literal[">", "<", "=", "contains"]
 RuleAction = Literal["alert", "incident", "block"]
 RuleValue = Union[StrictInt, StrictFloat, StrictStr]
 
+IP_EQUALS_MESSAGE = (
+    "ip = needs one IP address, such as 203.0.113.7 "
+    "(not a range or part of an address; use contains for part of an address)"
+)
+
+
+def _is_ip_address(value: object) -> bool:
+    """One IPv4 or IPv6 address, written exactly (no spaces, no prefix length)."""
+    if not isinstance(value, str) or value != value.strip():
+        return False
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
 
 class RuleCondition(_Body):
     field: RuleField
@@ -165,6 +182,15 @@ class RuleCondition(_Body):
     def _short_value(self):
         if isinstance(self.value, str) and len(self.value) > MAX_SHORT:
             raise ValueError(f"value is limited to {MAX_SHORT} characters")
+        return self
+
+    @model_validator(mode="after")
+    def _single_address(self):
+        # `=` is an exact match on the event's address, so a range such as
+        # 192.168.0.0/16 or a partial address could never match (the stored
+        # "Malware Indicator" rule, docs/DECISIONS.md).
+        if self.field == "ip" and self.operator == "=" and not _is_ip_address(self.value):
+            raise ValueError(IP_EQUALS_MESSAGE)
         return self
 
 

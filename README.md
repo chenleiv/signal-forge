@@ -17,7 +17,8 @@ The public demo is read-only (every write except login and logout returns `403`)
 - **AI Analysis** — per-IP threat summaries generated through the Groq API, displayed inline in the detail panel
 - **Incidents** — incident log with split-view details, status tracking, response tasks, notes, and ownership (assignee)
 - **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), close it with a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All)
-- **Detection Rules** — condition-based rules that raise alerts, open incidents, or block IPs
+- **Detection Rules** — condition-based rules that raise alerts, open incidents, or block IPs (`ip =` takes one exact
+  address, `422` otherwise; `ip contains` matches part of an address; there are no ranges)
 - **Threat Hunting** — query recent events and save hunts
 - **Command Console** — terminal panel (toggle with `` ` ``) with commands: `help`, `status`, `block ip`, `unblock ip`, `scan`, and `clear` (handled in the browser)
 - **Export** — CSV, PDF, JSON and Markdown export of the threat table and the incident list. JSON holds typed
