@@ -143,6 +143,15 @@ commit. "Verified by" names tests at `33127fc`.
 | L3 | Authorisation | **Low.** It was not exploitable on the public demo, where hunt writes are refused; it mattered only with `DEMO_MODE=false`. | Any signed-in user could delete anyone's saved hunts, and one user could fill the global cap of 100. | `created_by` from the session; delete only by the creator or the admin (a hunt with no owner: admin only); 404 for unknown ids; caps of 20 per user and 100 in total; `READ_LIMIT` on the list. | #61 (`ec84e5a`) | `test_hunt_ownership.py`, `testing/permission-matrix.json` (9 delete-hunt rows), `threat-hunting.component.owner.spec.ts` |
 | E1 | Export | **Low.** A formula needs a crafted incident title (from a rule name in a non-demo deployment), and the analyst has to open the CSV in a spreadsheet. | CSV cells were quoted but not neutralised, and spreadsheets run a quoted `=...` cell (CWE-1236). | A cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe, then the usual quoting. JSON is built with `JSON.stringify` from typed items; Markdown escapes `\` first, then `|`, backtick, `[`, `]` and `<`, and turns line breaks into spaces. No defanging. | #64 (`5bbac39`) | `export.utils.spec.ts` (34), `export-menu.formats.spec.ts`, `threat-table.export.spec.ts`, `incidents.export.spec.ts` |
 | O1 | Public assets | **Low.** It was a privacy issue for third parties in a marketing image, with no system impact. | The link-preview screenshot showed source IP addresses. | The address column is replaced with the text `x.x.x.x` before publishing (masking, not blur, so nothing can be recovered from it). | #47 (`16ab1e1`); retaken in #66 (`558e580`) | Visual check of `frontend/public/og-image.png`; `scripts/check-og-tags.mjs` checks the tags and the image size |
+| A1 | Authorisation | **Low.** Not exploitable on the public demo, where alert writes are refused; it mattered only with `DEMO_MODE=false`, and alerts are simulated and kept in memory only. | `PATCH /api/alerts/{id}` checked the session and nothing else: any signed-in user could take or dismiss any alert, and set a dismissed alert back to acknowledged. | `authz.check_alert_patch` (through `check_alert_work`): an analyst changes a new alert or their own, a manager or an admin any alert, else `403`; a closed (`dismissed`) alert gets `409` for everyone. An invalid body gets `422` before any of it. | #80 (`b75cb2d`) | `test_alerts_take_owner.py`, `test_alerts_close_verdict.py`, `testing/permission-matrix.json` (take and close rows) |
+| A2 | Authorisation | **Low.** A workflow rule, not a security boundary: any user can still open a case for the same IP through `POST /api/incidents/from-ip`. | `POST /api/alerts/{id}/case` checked nothing about the alert, so an analyst could open a case from another analyst's alert or from a closed one. | The same rule as Take and Close (`authz.check_alert_work`): `403` for an analyst on someone else's alert, `409` on a closed alert for everyone; a refused request creates no case. | #86 (`183b89a`) | `test_alert_case_owner.py` (memory and database), `testing/permission-matrix.json` (create case rows) |
+| A3 | Authorisation, races | **Low.** Only a manager or an admin could act on the stale view, and only on simulated alerts outside demo mode. | The server never knew which owner the caller saw, so a manager could take over or close an alert they believed was unowned after an analyst had taken it. | Optional `expected_owner` on `PATCH /api/alerts/{id}`: when it is sent and differs from the current owner, `409` "This alert's owner changed since you loaded it" and nothing changes. It is checked after the `403`, so an analyst still gets `403`. The UI sends the owner it showed. | #86 (`183b89a`) | `test_alerts_expected_owner.py`, `testing/permission-matrix.json` (stale owner rows), `alerts.expected-owner.spec.ts` |
+| A4 | Input validation | **Low.** The summary is stored only in memory outside demo mode and shown as text (no HTML), so the impact is misleading display, not injection. | A close summary refused control characters and the bidi overrides and isolates, but accepted other invisible characters (U+200E, U+200F, U+061C, U+200B, U+2028, U+2029), which can hide text or make it display as other text. | Server and client refuse Unicode categories `Cc`, `Cf`, `Zl` and `Zp` (`422`), except U+200D (zero width joiner) for emoji sequences; the length (280 after trimming, 1000 raw) is counted in code points on both sides. | #85 (`7d57046`) | `test_alert_summary_characters.py`, `test_alerts_close_verdict.py` |
+
+Rows A1 to A4 come from the alerts upgrade and its review (PRs #80 to #86),
+after this report's `33127fc`. They were checked against `183b89a`, and
+their "Verified by" tests are at that commit. A1 is also recorded in
+`docs/DECISIONS.md` ("Take an alert with an owner", 2026-11-30).
 
 L5 (the session cookie's `Secure` flag) was reviewed and found correct, so
 it has no entry: the cookie is `Secure` unless `ENV` is exactly
@@ -249,6 +258,10 @@ GET):
 - **Rate-limit and WebSocket counters are in memory, per process.** They are
   correct only with a single uvicorn worker (the documented setup) and reset
   on restart.
+- **Alerts are in memory only, per process.** A restart clears every alert,
+  its owner, verdict and summary. The alert owner check and the write run as
+  one step (no `await` between them), which stops two takes or closes at once
+  only with a single uvicorn worker; `WEB_CONCURRENCY` must not be set.
 - **A short `X-Forwarded-For` chain shares one bucket.** This degrades
   instead of locking everyone out.
 - **CI traces are public.** On an e2e failure the job uploads Playwright
@@ -294,6 +307,22 @@ GET):
   animations to finish. The check stays `>= 44` with no tolerance, and no
   style changed (DECISIONS 2026-11-28; the failing frame on the CI runner
   itself was inferred from the same value reproduced locally).
+- **Alert eviction order (correctness, not security; alerts review, #85
+  `7d57046`).** A closed alert was evicted by its creation time, so an old
+  alert closed just now was the next to go with its verdict and summary; it
+  now counts from its close time (`test_alert_eviction_closed.py`).
+- **Failed Take and Close (correctness, not security; #85).** A Take that
+  failed with `404`, `429`, a `5xx` or a network error showed nothing, and
+  such a Close shut the dialog and lost the typed summary; now a `404` says
+  the alert is gone and reloads the list, and the other errors ask to try
+  again, with the Close dialog kept open.
+- **Closed tab count (correctness, not security; #85).** A `409` did not
+  reload the Closed tab, so its count could be stale; it now does.
+- **Demo alert consistency (correctness, not security; #85).** The demo's
+  alerts summary came from the server, which never sees demo writes, so it
+  disagreed with the tabs, and the demo did not apply the server's shared
+  cap of 100 new and closed alerts; it now recomputes the summary from its
+  overlaid list and applies the same cap and order.
 
 ---
 
@@ -321,6 +350,9 @@ python -m pytest -q \
   tests/test_health_route.py tests/test_read_limits.py \
   tests/test_external_quotas.py tests/test_groq_timeout.py \
   tests/test_retry_after.py tests/test_hunt_ownership.py \
+  tests/test_alerts_take_owner.py tests/test_alerts_close_verdict.py \
+  tests/test_alert_case_owner.py tests/test_alerts_expected_owner.py \
+  tests/test_alert_summary_characters.py \
   tests/test_security.py tests/test_permission_matrix.py
 
 # Dependencies

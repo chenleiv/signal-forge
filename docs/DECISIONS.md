@@ -25,9 +25,12 @@ to anything listed here.
   at most 64 characters, else `422`). When it is sent and differs from the
   alert's current owner, the answer is `409` "This alert's owner changed
   since you loaded it" and nothing changes. When it is left out, nothing
-  about the owner is checked (old API clients are unaffected). Order: `404`,
-  `422` (body), `409` "This alert is closed", `403` (an analyst on someone
-  else's alert), then the new `409`. Because `403` comes first, the
+  about the owner is checked (old API clients are unaffected). Order: `422`
+  (body, validated before the route runs, so even for an unknown alert),
+  `404`, `409` "This alert is closed", `403` (an analyst on someone else's
+  alert), then the new `409`. (Corrected, 2026-12-02: this line first gave
+  `404` before `422`; a temporary test, not committed, got `422` for an
+  invalid body on an unknown alert.) Because `403` comes first, the
   second-analyst race still gets `403`. A taken alert with no owner counts
   as `null`.
 - **UI** (`features/alerts`, `threat-store.service.ts`). Take sends the
@@ -156,6 +159,17 @@ copies, the one closed longest ago goes first. A dropped copy leaves the
 alert to the server list. Permissions, 403/409/422 and Take/Close effects are
 unchanged.
 
+(Updated, 2026-12-02, #85 `7d57046`: the merged list also applies the
+server's shared cap, `MAX_UNTAKEN` 100 new and closed alerts, oldest first,
+a closed alert counted from its close time. A dropped copy now takes its
+local changes with it: a dropped taken alert the server still returns shows
+as new again, and a dropped closed alert is hidden from every list, as the
+server would have removed it. The alerts summary is recomputed in the
+browser from the overlaid list (Active Threats, Critical Alerts, Top Attack,
+Avg time to take; Blocked IPs stays the server's), with one extra
+`GET /api/alerts?include_dismissed=true` per summary load, demo only (owner
+decision); if that list fails, the server's summary is shown as it is.)
+
 **Reason.** The live check after PR 5 and PR 6 found a taken alert gone from
 Investigation after about 10 minutes, with no reload. The server never
 receives demo writes, so it still sees the alert as untaken and evicts it
@@ -172,7 +186,7 @@ creation, so the analyst's latest closes stay visible.
 
 Files: `frontend/src/app/core/services/demo-simulator.service.ts`, tests in
 `demo-simulator.kept.spec.ts` and `demo-mode.interceptor.kept.spec.ts`.
-Commits: 4ca2ee6, bd8df1d.
+Commit: d134a6a (#82).
 
 ---
 
@@ -319,7 +333,10 @@ stub renamed `closeAlert`), `alerts.dismissed.spec.ts` (badge text
   others own and offers Show all. Main and Closed have no toggle. Managers
   and admins get "Take over" on someone else's alert; analysts see the
   owner and no Take or Dismiss there. A refused take or dismiss shows the
-  server's reason and reloads the list.
+  server's reason and reloads the list. (Updated, 2026-12-02, #85: a `404`
+  says "This alert is no longer available; the list was reloaded" and
+  reloads it; a `409` also reloads the Closed tab; a `429`, a `5xx` or a
+  network error on Take shows a message to try again.)
 - **Demo mode.** Take is simulated in the browser like dismiss, cases and
   notes: the owner is the demo user's username, the same rules apply
   (`403`, and `409` for a closed alert, through an optional `status` on
@@ -336,7 +353,9 @@ stub renamed `closeAlert`), `alerts.dismissed.spec.ts` (badge text
   taken alert (by position, never the one just taken) is removed, silently.
   The store holds at most 200 alerts; order stays newest first, and the
   lists and summary count what is kept. Nothing else reads `alerts_store`
-  (the WebSocket stream does not).
+  (the WebSocket stream does not). (Updated, 2026-12-02, #85: among new and
+  dismissed alerts the oldest goes first with a dismissed alert counted
+  from its close time, not its creation time (`store._untaken_age_key`).)
 
 **Reason.** Analysts need to know who is working on an alert, and must not
 undo each other's work; managers and admins need to reassign stuck work.
@@ -483,7 +502,10 @@ commit each:
   when no alert has been acknowledged, and the Alerts page shows "—" with
   screen reader text "No acknowledged alerts". A real average of 0.0 still
   shows "0m". In demo mode the value stays "—": acknowledgments are simulated
-  in the browser and never reach the server.
+  in the browser and never reach the server. (Updated, 2026-12-02: the
+  metric is now "Avg time to take", and demo mode recomputes it in the
+  browser from the overlaid alert list, so a demo take shows a value. See
+  "Demo mode keeps its own copies of taken and closed alerts".)
 - **Factor points** (`alert-detail-drawer.component.ts`, `allocatePoints`):
   whole points per factor by the largest-remainder method, adding up to the
   server's `risk_score`; ties go to the earlier row; plain rounding per row

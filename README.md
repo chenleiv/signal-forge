@@ -16,7 +16,7 @@ The public demo is read-only (every write except login and logout returns `403`)
 - **Threat Intelligence** — IP index with split-view detail panel, MITRE ATT&CK tags, event timeline, and AbuseIPDB enrichment (outside demo mode)
 - **AI Analysis** — per-IP threat summaries generated through the Groq API, displayed inline in the detail panel
 - **Incidents** — incident log with split-view details, status tracking, response tasks, notes, and ownership (assignee)
-- **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), dismiss it, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All)
+- **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), close it with a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All)
 - **Detection Rules** — condition-based rules that raise alerts, open incidents, or block IPs
 - **Threat Hunting** — query recent events and save hunts
 - **Command Console** — terminal panel (toggle with `` ` ``) with commands: `help`, `status`, `block ip`, `unblock ip`, `scan`, and `clear` (handled in the browser)
@@ -88,7 +88,7 @@ signalforge/
             ├── dashboard/       # Live stream, ECharts panels, critical alerts
             ├── threat-map/      # D3 animated world map
             ├── threats/         # IP intelligence — split view (table + detail panel)
-            ├── alerts/          # Live alert feed with filters
+            ├── alerts/          # Alert queues (Main, Investigation, Closed), Take, Close dialog
             ├── incidents/       # Incident management — split view (table + detail panel)
             ├── rules/           # Detection rules editor
             ├── admin-users/     # Admin user management
@@ -265,8 +265,8 @@ All endpoints require a session except those marked *public*. Role requirements 
 | PATCH | `/api/incidents/{id}/tasks` | Update completed response tasks | assignee, manager or admin |
 | POST | `/api/incidents/from-ip` | Open a case for an IP (assigned to the creator) | any user |
 | GET | `/api/alerts`, `/api/alerts/summary` | Alerts and metrics | any user |
-| PATCH | `/api/alerts/{id}` | Take (`{"status": "acknowledged"}`, sets `owner` and `taken_at`) / dismiss; optional `expected_owner` (the owner the caller saw, `null` for unowned): `409` when it changed; `409` on a dismissed alert | any user; someone else's alert: manager or admin |
-| POST | `/api/alerts/{id}/case` | Open a case from an alert (assigned to the creator); `409` on a dismissed alert | any user; someone else's alert: manager or admin |
+| PATCH | `/api/alerts/{id}` | Take (`{"status": "acknowledged"}`, sets `owner` and `taken_at`) / Close (`{"status": "dismissed"}`, optional `verdict`: `true_positive`, `false_positive` or `benign`, and `summary`: at most 280 characters after trimming; sets `closed_by` and `closed_at`). Optional `expected_owner` (the owner the caller saw, `null` for unowned). `422` on an invalid body; `409` on an already closed alert; `409` when `expected_owner` does not match | any user; someone else's alert: manager or admin |
+| POST | `/api/alerts/{id}/case` | Open a case from an alert (assigned to the creator); `409` on a closed alert | any user; someone else's alert: manager or admin |
 | GET | `/api/rules` | Detection rules | any user |
 | POST, PATCH, DELETE | `/api/rules`, `/api/rules/{id}` | Create / edit / toggle / delete rules | admin |
 | GET | `/api/behavioral/settings` | Behavioral detection settings | any user |
@@ -376,8 +376,8 @@ For the findings, fixes, accepted risks and how to verify them, see [docs/SECURI
 | Assign / reassign / unassign any incident | ✗ | ✓ | ✓ |
 | Open a case from an IP, or from an alert they own or nobody owns (assigned to the creator) | ✓ | ✓ | ✓ |
 | Open a case from an alert someone else owns | ✗ | ✓ | ✓ |
-| Take a new alert, dismiss an alert they own or nobody owns | ✓ | ✓ | ✓ |
-| Take over or dismiss an alert someone else owns | ✗ | ✓ | ✓ |
+| Take a new alert, close an alert they own or nobody owns | ✓ | ✓ | ✓ |
+| Take over or close an alert someone else owns | ✗ | ✓ | ✓ |
 | Block / unblock IPs, command console, save hunts | ✓ | ✓ | ✓ |
 | Delete a saved hunt | own only | own only | ✓ |
 | Detection rules (create / edit / toggle / delete) | ✗ | ✗ | ✓ |
@@ -390,6 +390,9 @@ For a saved hunt, "own" means `created_by` is the caller; a hunt with no `create
 only. Managers have no extra rights over other users' hunts. The saved hunts list is shared and shows every owner.
 Denied actions return `403` with a clear message. Every field of a request is checked against the incident's
 current state; with a database, the write is conditional on the assignee the check saw (`409` if it changed).
+For an alert, "own" means `owner` is the caller; a closed alert gets `409` for everyone. Alerts live in memory only,
+and the owner check and the write run as one step only on a single uvicorn worker, so `WEB_CONCURRENCY` must not be
+set (see the Deployment checklist).
 
 All rules live in `backend/authz.py`. The frontend mirrors them in `frontend/src/app/core/auth/permissions.ts`.
 [`testing/permission-matrix.json`](testing/permission-matrix.json) is the source of truth for both: the backend
