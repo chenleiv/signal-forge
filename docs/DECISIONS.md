@@ -16,6 +16,40 @@ to anything listed here.
 
 ---
 
+## 2026-12-02 · Alerts summary tiles: labels and values wrap, never cut
+
+**Decision.** In `features/alerts/alerts.scss` the summary tiles' labels and
+values wrap (`overflow-wrap: anywhere`, line height 1.3) instead of
+`white-space: nowrap`; the value's `overflow: hidden` and
+`text-overflow: ellipsis` and the phone-only label ellipsis are removed.
+Font sizes (label 10px, value 15px), the tile padding, the desktop row and
+the phone grid (`minmax(110px, 1fr)`, three per row at 390px) are unchanged.
+Words wrap at spaces; only a word longer than its tile breaks inside.
+
+**Reason.** On a phone a tile leaves about 72px for the label, so "Critical
+Alerts", "Active Threats", "Avg time to take" and "Blocked IPs" were cut with
+an ellipsis. Top Attack can be a rule name of up to 100 characters, which
+was cut on every width.
+
+**Alternatives rejected.**
+- Shorter labels ("Crit.", "Avg take"): harder to read and still cut a long
+  rule name.
+- Two tiles per row on phones: one more row of tiles above the list, and the
+  rule name would still be cut.
+- A tooltip with the full text: not available on touch screens.
+
+Tests: new `frontend/e2e/alerts-summary-tiles.e2e.ts` (phone, tablet,
+desktop; a long rule name as Top Attack; measured after every finite
+animation on the page has finished). It checks that no label or value is cut
+(`scrollWidth`, `scrollHeight`), that every line of text stays inside its
+tile, no ellipsis, the font sizes, no overlapping tiles and no sideways
+scroll. Against the old styles it failed on all three: on phone four labels
+and the long value were cut, on tablet and desktop the long value. With the
+change, `--repeat-each=5` on each width: 15 of 15 passed. No existing test
+changed.
+
+---
+
 ## 2026-12-02 · AI summary: labelled, and a low temperature
 
 **Decision.** Owner decision, option A + B.
