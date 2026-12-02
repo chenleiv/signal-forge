@@ -35,7 +35,8 @@ const FOCUSABLE ='button:not([disabled]), textarea:not([disabled]), input:not([d
 /**
  * Close an alert with a verdict (required) and a short summary (optional).
  * A modal dialog: focus starts on the verdict choice and stays inside the
- * dialog (Tab and Shift+Tab wrap), Escape or Cancel closes it. The parent
+ * dialog (Tab and Shift+Tab wrap, even after a click on the backdrop moved
+ * focus to the page), Escape or Cancel closes it. The parent
  * returns focus to the button that opened it. Validation mirrors the server
  * (core/auth/permissions alertSummaryProblem), which checks again.
  */
@@ -45,6 +46,12 @@ const FOCUSABLE ='button:not([disabled]), textarea:not([disabled]), input:not([d
   templateUrl: './close-alert-dialog.component.html',
   styleUrl: './close-alert-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    // On the document, not the dialog: a click on the backdrop leaves focus
+    // on <body>, where a dialog listener would not hear the next Tab. The
+    // listener exists only while the dialog is open.
+    '(document:keydown)': 'onDocumentKeydown($event)',
+  },
 })
 export class CloseAlertDialogComponent {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -52,7 +59,8 @@ export class CloseAlertDialogComponent {
   readonly alert = input.required<ThreatAlert>();
   /** True while the close request is in flight. */
   readonly busy = input(false);
-  /** A server refusal of the body (422), shown inside the dialog. */
+  /** Shown inside the dialog: a server refusal of the body (422), or a
+   *  failed request to retry (429, 5xx, network). */
   readonly serverError = input<string | null>(null);
 
   readonly confirmed = output<CloseAlertChoice>();
@@ -111,14 +119,18 @@ export class CloseAlertDialogComponent {
     this.cancelled.emit();
   }
 
-  /** Escape closes; Tab and Shift+Tab stay inside the dialog. */
+  /** Escape inside the dialog closes it. */
   onKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      this.cancel();
-      return;
-    }
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.cancel();
+  }
+
+  /** Tab and Shift+Tab stay inside the dialog, wherever focus is: from the
+   *  last or first stop they wrap, and from outside (the backdrop or the
+   *  page) they go to the first or last stop. */
+  onDocumentKeydown(event: KeyboardEvent) {
     if (event.key !== 'Tab') return;
     const items = this.tabStops();
     if (items.length === 0) return;

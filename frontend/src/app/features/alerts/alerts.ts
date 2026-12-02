@@ -9,6 +9,8 @@ import {
   Injector,
   OnInit,
   afterNextRender,
+  effect,
+  untracked,
 } from '@angular/core';
 import { DrawerResize } from '../../shared/ui/drawer-resize';
 import { TitleCasePipe } from '@angular/common';
@@ -43,6 +45,19 @@ function validationMessage(detail: unknown): string {
   }
   return 'The server refused this close';
 }
+
+const NO_LONGER_AVAILABLE = 'This alert is no longer available; the list was reloaded';
+
+const statusOf = (err: unknown): number | null => (err instanceof HttpErrorResponse ? err.status : null);
+
+/** A failed take or close the user can simply retry: rate limit, server
+ *  error, network error (status 0) or anything unexpected. */
+function retryMessage(err: unknown, action: 'take' | 'close'): string {
+  if (statusOf(err) === 429) return 'Too many requests. Wait a moment, then try again.';
+  return `Could not ${action} the alert. Try again.`;
+}
+
+const createdMs = (a: ThreatAlert) => Date.parse(a.created_at) || 0;
 
 type SevFilter = 'all' | 'critical' | 'high' | 'medium' | 'low';
 
@@ -96,12 +111,14 @@ export class Alerts implements OnInit {
   readonly activeTab    = signal<AlertTab>('main');
   /** Starts on Mine each time the page opens; not saved. */
   readonly investigationView = signal<InvestigationView>('mine');
-  /** The server's reason when a take or dismiss is refused (403 or 409). */
+  /** Why a take or close failed outside the dialog: the server's reason
+   *  (403, 409), a gone alert (404) or a take to retry. */
   readonly actionError = signal<string | null>(null);
   /** The alert the Close dialog is open for, or null. */
   readonly closing = signal<ThreatAlert | null>(null);
   readonly closeBusy = signal(false);
-  /** The server's 422 reason, shown inside the dialog. */
+  /** Shown inside the dialog: the server's 422 reason, or a failed request
+   *  to retry (429, 5xx, network), with the typed summary kept. */
   readonly closeError = signal<string | null>(null);
   private closeTrigger: HTMLElement | null = null;
   readonly me = computed(() => this.auth.currentUser()?.username ?? null);
@@ -143,8 +160,7 @@ export class Alerts implements OnInit {
   });
 
   /** Investigation alerts the current user owns. */
-  private readonly mineAlerts = computed(() =>
-    this.tabAlerts().investigation.filter(a => (a.owner ?? null) !== null && a.owner === this.me()));
+  private readonly mineAlerts = computed(() => this.tabAlerts().investigation.filter(this.ownedByMe));
 
   /** Counts on the Mine and All buttons, before the severity and source
    *  filters, like the tab counts. The Investigation tab always counts All. */
@@ -193,12 +209,24 @@ export class Alerts implements OnInit {
   /** Take or close: the same rule as the server (permissions.ts). */
   readonly canChange = (alert: ThreatAlert) => canChangeAlert(this.auth.currentUser(), alert).allowed;
   readonly ownedByMe = (alert: ThreatAlert) => (alert.owner ?? null) !== null && alert.owner === this.me();
+  /** "{type}" or "{type} from {ip}", for the action buttons' labels. */
+  readonly alertLabel = (alert: ThreatAlert) => alert.type + (alert.ip ? ` from ${alert.ip}` : '');
   readonly verdictLabel = (v: AlertVerdict | null | undefined) => (v ? ALERT_VERDICT_LABELS[v] : 'No verdict');
 
   readonly severityColor = (sev: string) => SEVERITY_COLORS[sev] ?? SEVERITY_COLORS['low'];
   readonly severityTextColor = (sev: string) => SEVERITY_TEXT_COLORS[sev] ?? SEVERITY_TEXT_COLORS['low'];
   // 13% matches the old '22' hex alpha suffix.
   readonly severityTint = (sev: string) => tint(this.severityColor(sev), 13);
+
+  /** The active list before the last change, to notice alerts that left it. */
+  private lastActive: ThreatAlert[] = [];
+
+  constructor() {
+    effect(() => {
+      const active = this.store.alerts();
+      untracked(() => this.refreshClosedIfClosedElsewhere(active));
+    });
+  }
 
   ngOnInit() {
     this.store.fetchAlerts()
@@ -261,6 +289,24 @@ export class Alerts implements OnInit {
       });
   }
 
+  /** Keeps the Closed count current without a request on every poll:
+   *  reloads Closed only when an alert left the active list in a way
+   *  eviction cannot explain. Eviction removes the oldest-created alert of
+   *  its group first, so an alert that left while an older one of the same
+   *  status stayed was closed (by someone else, or in another tab). */
+  private refreshClosedIfClosedElsewhere(active: ThreatAlert[]) {
+    const before = this.lastActive;
+    this.lastActive = active;
+    if (before.length === 0 || !this.closedLoaded()) return;
+    const now = new Set(active.map(a => a.id));
+    const known = new Set(this.dismissedAlerts().map(a => a.id));
+    const closedElsewhere = before.some(gone => {
+      if (now.has(gone.id) || known.has(gone.id)) return false;
+      return active.some(a => a.status === gone.status && createdMs(a) < createdMs(gone));
+    });
+    if (closedElsewhere) this.loadClosed();
+  }
+
   selectAlert(alert: ThreatAlert) {
     this.selectedAlert.set(alert);
   }
@@ -286,7 +332,10 @@ export class Alerts implements OnInit {
           this.store.alerts.update(list => list.map(a => a.id === id ? updated : a));
           if (this.selectedAlert()?.id === id) this.selectedAlert.set(updated);
         },
-        error: (err: unknown) => this.onRefused(err),
+        error: (err: unknown) => {
+          if (statusOf(err) === 422 || this.onRefused(err)) return;
+          this.actionError.set(retryMessage(err, 'take'));
+        },
       });
   }
 
@@ -329,14 +378,19 @@ export class Alerts implements OnInit {
         },
         error: (err: unknown) => {
           this.closeBusy.set(false);
-          if (err instanceof HttpErrorResponse && err.status === 422) {
-            // The body was refused: keep the dialog open with the reason.
-            this.closeError.set(validationMessage(err.error?.detail));
+          const status = statusOf(err);
+          if (status === 403 || status === 404 || status === 409) {
+            // The alert changed or is gone: closing it again cannot work.
+            this.closing.set(null);
+            this.onRefused(err);
+            this.restoreFocus();
             return;
           }
-          this.closing.set(null);
-          this.onRefused(err);
-          this.restoreFocus();
+          // Keep the dialog open with the typed summary: the 422 reason, or
+          // a failed request (429, 5xx, network) to retry.
+          this.closeError.set(err instanceof HttpErrorResponse && status === 422
+            ? validationMessage(err.error?.detail)
+            : retryMessage(err, 'close'));
         },
       });
   }
@@ -356,15 +410,21 @@ export class Alerts implements OnInit {
     }, { injector: this.injector });
   }
 
-  /** Someone else took or closed the alert first (403 or 409): show the
-   *  server's reason and reload, so the card shows the real owner. */
-  private onRefused(err: unknown) {
-    if (!(err instanceof HttpErrorResponse) || (err.status !== 403 && err.status !== 409)) return;
+  /** The alert changed or is gone: someone else took or closed it first
+   *  (403 or 409: the server's reason), or it was evicted (404). Reloads the
+   *  list, so the card shows the real state, and on a 409 the Closed tab
+   *  too. False for any other error. */
+  private onRefused(err: unknown): boolean {
+    if (!(err instanceof HttpErrorResponse) || ![403, 404, 409].includes(err.status)) return false;
     const detail: unknown = err.error?.detail;
-    this.actionError.set(typeof detail === 'string' ? detail : 'This alert changed; the list was reloaded');
+    this.actionError.set(err.status === 404
+      ? NO_LONGER_AVAILABLE
+      : typeof detail === 'string' ? detail : 'This alert changed; the list was reloaded');
     this.store.fetchAlerts()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(alerts => this.store.alerts.set(alerts));
+    if (err.status === 409) this.loadClosed();
+    return true;
   }
 
   createCase(id: string, event: Event) {

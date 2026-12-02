@@ -160,14 +160,14 @@
                 }
                 @if (alert.status === 'new') {
                   <button type="button" class="act-btn act-take"
-                          [attr.aria-label]="'Take alert ' + alert.type + (alert.ip ? ' from ' + alert.ip : '')"
+                          [attr.aria-label]="'Take alert ' + alertLabel(alert)"
                           title="Take this alert: you become its owner and it moves to Investigation"
                           (click)="take(alert.id, $event)">Take</button>
                   @if (!caseMap()[alert.id]) {
                     <button class="act-btn act-case"  (click)="createCase(alert.id, $event)">Create Case</button>
                   }
-                  <button type="button" class="act-btn act-dismiss"
-                          [attr.aria-label]="'Close alert ' + alert.type + (alert.ip ? ' from ' + alert.ip : '')"
+                  <button type="button" class="act-btn act-close"
+                          [attr.aria-label]="'Close alert ' + alertLabel(alert)"
                           title="Close this alert with a verdict"
                           aria-haspopup="dialog"
                           (click)="openClose(alert, $event)">Close</button>
@@ -177,13 +177,13 @@
                   </span>
                   @if (!ownedByMe(alert) && canChange(alert)) {
                     <button type="button" class="act-btn act-take"
-                            [attr.aria-label]="'Take over alert ' + alert.type + (alert.ip ? ' from ' + alert.ip : '') + ' from ' + (alert.owner ?? 'its owner')"
+                            [attr.aria-label]="'Take over alert ' + alertLabel(alert) + ' from ' + (alert.owner ?? 'its owner')"
                             title="Take over: you become the owner of this alert"
                             (click)="take(alert.id, $event)">Take over</button>
                   }
                   @if (canChange(alert)) {
-                    <button type="button" class="act-btn act-dismiss"
-                            [attr.aria-label]="'Close alert ' + alert.type + (alert.ip ? ' from ' + alert.ip : '')"
+                    <button type="button" class="act-btn act-close"
+                            [attr.aria-label]="'Close alert ' + alertLabel(alert)"
                             title="Close this alert with a verdict"
                             aria-haspopup="dialog"
                             (click)="openClose(alert, $event)">Close</button>

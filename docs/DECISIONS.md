@@ -117,10 +117,14 @@ Commits: 4ca2ee6, bd8df1d.
 - **Summary.** Trimmed, then at most **280 characters**, counted as Unicode
   code points (an emoji is one, on both server and client). A blank summary
   is stored as `null`. Refused with `422`: control characters (Unicode
-  category `Cc`, which includes line breaks and tabs) and the bidi override
-  and isolate characters U+202A–U+202E and U+2066–U+2069, so a summary
-  cannot display as other text. A raw value over 1000 characters is refused
-  before trimming. The dialog turns line breaks into spaces before sending.
+  category `Cc`, which includes line breaks and tabs), format characters
+  (`Cf`: the bidi marks, overrides and isolates, U+061C, zero-width
+  characters) and the line and paragraph separators (`Zl`, `Zp`), so a
+  summary cannot hide text or display as other text. The one `Cf` character
+  allowed is U+200D (zero width joiner), which joins emoji sequences such
+  as family and flag emoji (owner decision). A raw value over 1000 code
+  points is refused before trimming, with the server's message "String
+  should have at most 1000 characters" on both sides. The dialog turns line breaks into spaces before sending.
 - **Who may close.** Unchanged, in `authz.check_alert_patch`: an analyst
   closes a new alert or their own; a manager or an admin closes any alert;
   a closed alert is closed for everyone (`409`). The body is validated
@@ -141,8 +145,11 @@ Commits: 4ca2ee6, bd8df1d.
   within 20 characters of the limit), focus kept inside (Tab and Shift+Tab
   wrap), Escape or Cancel closes it, and focus returns to the Close button
   (or to the list when the alert has gone). A backdrop click does not close
-  it, so typed text is not lost. A `422` stays in the dialog; a `403` or
-  `409` closes it and shows the reason above the list. The Closed tab shows
+  it, so typed text is not lost. A `422` stays in the dialog with the
+  reason; a `429`, a `5xx` or a network error also stays in the dialog with
+  the typed summary and a message to try again. A `403` or `409` closes it
+  and shows the reason above the list; a `404` (the alert was evicted)
+  closes it and reloads the list. A `409` also reloads the Closed tab. The Closed tab shows
   each alert's verdict as a text badge, the summary, and "Closed by {user}
   · {time}". Controls are 32px tall, 44px at `$tablet` and below.
 - **Metrics.** No change. None of the current metrics should use the
@@ -151,9 +158,12 @@ Commits: 4ca2ee6, bd8df1d.
   (such as a false-positive rate per detection source) was added.
 - **Memory only.** Closed alerts, with their verdicts and summaries, live
   only in memory (`alerts_store`). They count toward the 100 new-or-closed
-  alerts kept (`MAX_UNTAKEN_ALERTS`), so on a busy feed a verdict is gone
-  after 100 newer new or closed alerts, and every verdict is gone after a
-  server restart.
+  alerts kept (`MAX_UNTAKEN_ALERTS`). The oldest of that group goes first,
+  and a closed alert counts from when it was closed, not when it was
+  created, so on a busy feed a verdict is gone after 100 new or closed
+  alerts arrive or are closed after it, and every verdict is gone after a
+  server restart. Demo mode applies the same shared cap and order to the
+  alerts closed in the browser.
 
 **Reason.** A closed alert should record what the analyst decided and why,
 so the Closed tab is a usable record and false positives can be told apart
@@ -175,7 +185,9 @@ from real incidents.
 - Python's `strip()` also removes the separators U+001C–U+001F and U+0085
   at the ends of a summary, which JavaScript's `trim()` does not; the
   client refuses them as control characters where the server would trim
-  them. The UI never sends them.
+  them. JavaScript's `trim()` also removes U+FEFF at the ends, which
+  Python's `strip()` does not; the server refuses it as a format
+  character. The UI never sends any of these.
 - The single-step check and write prevents two closes at once only with a
   single uvicorn worker, as for Take.
 

@@ -59,7 +59,8 @@ _incident_counter: int = 0
 # an alert someone took is never pushed out by newer alerts.
 alerts_store: deque = deque()
 _alert_counter: int = 0
-# Alerts kept that are not taken (new or dismissed): the oldest goes first.
+# Alerts kept that are not taken (new or dismissed): the oldest goes first,
+# a closed alert counted from when it was closed (_untaken_age_key).
 MAX_UNTAKEN_ALERTS = 100
 # Taken (acknowledged) alerts kept, so memory stays bounded: past this the
 # oldest taken alert goes.
@@ -212,18 +213,39 @@ def _is_taken(alert: dict) -> bool:
     return alert.get("status") == "acknowledged"
 
 
+def _untaken_age_key(alert: dict) -> datetime:
+    """Where a new or closed alert stands in the eviction line: a closed
+    alert by when it was closed, any other by when it was created. So an old
+    alert closed just now is not the next to go with its verdict."""
+    stamp = alert.get("closed_at") if alert.get("status") == "dismissed" else None
+    try:
+        return datetime.fromisoformat(stamp or alert["created_at"])
+    except (KeyError, TypeError, ValueError):
+        return datetime.min.replace(tzinfo=timezone.utc)
+
+
 def _evict_oldest(taken: bool, keep: dict | None = None) -> None:
-    """Remove the oldest alert (rightmost) that is taken or not taken, never
-    `keep`. Removing from the middle keeps the order of the rest."""
+    """Remove one alert of the group, never `keep`. Taken alerts: the oldest
+    (rightmost). New or closed alerts: the one with the oldest
+    _untaken_age_key; on a tie the rightmost. Removing from the middle keeps
+    the order of the rest (newest created first)."""
+    victim: dict | None = None
     for a in reversed(alerts_store):
-        if _is_taken(a) == taken and a is not keep:
-            alerts_store.remove(a)
-            return
+        if _is_taken(a) != taken or a is keep:
+            continue
+        if taken:
+            victim = a
+            break
+        if victim is None or _untaken_age_key(a) < _untaken_age_key(victim):
+            victim = a
+    if victim is not None:
+        alerts_store.remove(victim)
 
 
 def _store_alert(alert: dict) -> None:
     """Add a new alert first. When MAX_UNTAKEN_ALERTS new or dismissed alerts
-    are already kept, the oldest of them goes; taken alerts stay."""
+    are already kept, the oldest of them goes (a closed alert counts from
+    its close time); taken alerts stay."""
     while sum(1 for a in alerts_store if not _is_taken(a)) >= MAX_UNTAKEN_ALERTS:
         _evict_oldest(taken=False)
     alerts_store.appendleft(alert)

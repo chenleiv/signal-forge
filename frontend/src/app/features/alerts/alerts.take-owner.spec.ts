@@ -182,10 +182,10 @@ describe('Alerts: Take with an owner, Mine and All', () => {
       const other = card(el, 'ALT-3');
       expect(other.querySelector('.owner-indicator')!.textContent!.trim()).toBe('Owner: bob');
       expect(other.querySelector('.act-take')).toBeNull();
-      expect(other.querySelector('.act-dismiss')).toBeNull();
+      expect(other.querySelector('.act-close')).toBeNull();
       const own = card(el, 'ALT-2');
       expect(own.querySelector('.act-take')).toBeNull();          // already theirs
-      expect(own.querySelector('.act-dismiss')).not.toBeNull();
+      expect(own.querySelector('.act-close')).not.toBeNull();
     });
 
     it('a manager can take over and dismiss someone else\'s alert', () => {
@@ -197,7 +197,7 @@ describe('Alerts: Take with an owner, Mine and All', () => {
       const over = other.querySelector<HTMLButtonElement>('.act-take')!;
       expect(over.textContent!.trim()).toBe('Take over');
       expect(over.getAttribute('aria-label')).toBe('Take over alert RepeatedIP from 203.0.113.34 from bob');
-      expect(other.querySelector('.act-dismiss')).not.toBeNull();
+      expect(other.querySelector('.act-close')).not.toBeNull();
       over.click();
       fixture.detectChanges();
       expect(card(el, 'ALT-3').querySelector('.owner-indicator')!.textContent!.replace(/\s+/g, ' ').trim())

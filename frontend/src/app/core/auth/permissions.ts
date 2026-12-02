@@ -178,12 +178,12 @@ export function canChangeAlert(user: CurrentUser | null, alert: Pick<ThreatAlert
 }
 
 const ALERT_SUMMARY_RAW_MAX = 1000;
-/** C0 and C1 control characters (Unicode category Cc), and the bidi
- *  overrides and isolates (backend: schemas._BIDI_CONTROLS). */
-const isForbiddenInSummary = (ch: string): boolean => {
-  const c = ch.codePointAt(0)!;
-  return c <= 0x1f || (c >= 0x7f && c <= 0x9f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
-};
+/** Control (Cc), format (Cf) and line or paragraph separator (Zl, Zp)
+ *  characters, except the zero width joiner that joins emoji sequences
+ *  (backend: schemas._forbidden_in_summary). */
+const FORBIDDEN_SUMMARY_CHAR = /^[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]$/u;
+const ZERO_WIDTH_JOINER = '\u200d';
+const isForbiddenInSummary = (ch: string): boolean => ch !== ZERO_WIDTH_JOINER && FORBIDDEN_SUMMARY_CHAR.test(ch);
 
 /** Characters as the server counts them: code points, not UTF-16 units. */
 export const summaryLength = (text: string): number => [...text].length;
@@ -214,7 +214,10 @@ export function checkAlertPatchBody(body: Record<string, unknown>): Decision {
   }
   if (hasSummary) {
     if (typeof summary !== 'string') return invalid('summary must be a string');
-    if (summary.length > ALERT_SUMMARY_RAW_MAX) return invalid(`summary is limited to ${ALERT_SUMMARY_MAX} characters`);
+    // Code points, as the server counts them, and the server's message.
+    if (summaryLength(summary) > ALERT_SUMMARY_RAW_MAX) {
+      return invalid(`String should have at most ${ALERT_SUMMARY_RAW_MAX} characters`);
+    }
     const problem = alertSummaryProblem(summary.trim());
     if (problem) return invalid(problem);
   }
