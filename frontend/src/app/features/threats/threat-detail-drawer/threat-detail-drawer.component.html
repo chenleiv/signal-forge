@@ -154,7 +154,11 @@
             } @else if (aiLimited()) {
               <p class="ai-summary ai-limited" role="status">AI summary limit reached. Try again later.</p>
             } @else {
-              <p class="ai-summary">{{ aiSummary() }}</p>
+              <p class="ai-summary" aria-describedby="ai-note">{{ aiSummary() }}</p>
+              <p class="ai-note" id="ai-note">
+                AI-generated, may be wrong. Written from this address's recorded events only (attack types,
+                regions and MITRE techniques shown in this panel); check them before acting.
+              </p>
             }
           }
         </div>

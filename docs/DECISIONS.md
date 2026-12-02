@@ -16,6 +16,43 @@ to anything listed here.
 
 ---
 
+## 2026-12-02 · AI summary: labelled, and a low temperature
+
+**Decision.** Owner decision, option A + B.
+- **Label** (`threat-detail-drawer.component.html`). Under every AI summary:
+  "AI-generated, may be wrong. Written from this address's recorded events
+  only (attack types, regions and MITRE techniques shown in this panel);
+  check them before acting." The summary points to it with
+  `aria-describedby`. Not shown with the limit message or without a summary.
+  The facts it names are already in the panel (Regions, the MITRE ATT&CK
+  section, the events table), so no API field was added.
+- **Temperature** (`routers/ip.py`, `GROQ_TEMPERATURE = 0.2`). The request
+  had no temperature, so the provider default (1.0) applied. 0.2 keeps a
+  rerun close to the first wording; 0 was not chosen because the model
+  (`openai/gpt-oss-20b`) reasons before answering and fully greedy decoding
+  can loop or repeat. The other request settings are unchanged.
+
+**Reason.** The summary is per IP address (the threat drawer), not per
+alert. It is cached per address in memory, so it is "run again" after a
+restart or once 5000 other addresses pushed it out, and a rerun could make
+different claims from the same data.
+
+**Alternatives rejected.**
+- Checking the output against the facts it was given (option C): a
+  heuristic that can refuse a good summary, and about half a day.
+- Storing the first summary in the database (option D): a migration, it goes
+  stale as events arrive, and the demo has no database.
+
+**Not verified.** How Groq's output changes at 0.2: no live call was made
+(it needs the key and a network call). A lower temperature makes reruns more
+alike, not more correct; the label covers that.
+
+Tests: new `backend/tests/test_ai_summary_temperature.py` and
+`frontend/src/app/features/threats/threat-detail-drawer/threat-detail-drawer.ai-label.spec.ts`.
+No existing test changed.
+
+---
+
 ## 2026-12-02 · Rules: `ip =` needs one IP address
 
 **Decision.** A rule condition `ip =` must hold one IPv4 or IPv6 address,

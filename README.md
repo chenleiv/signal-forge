@@ -14,7 +14,9 @@ The public demo is read-only (every write except login and logout returns `403`)
 - **Analytics Dashboard** — summary cards (tracked IPs, events, events per minute, regions, high severity, critical alerts) and charts for severity distribution, attack types, regions and top attacking IPs (Apache ECharts)
 - **Threat Map** — animated D3.js world map showing attack origin → target lines in real time
 - **Threat Intelligence** — IP index with split-view detail panel, MITRE ATT&CK tags, event timeline, and AbuseIPDB enrichment (outside demo mode)
-- **AI Analysis** — per-IP threat summaries generated through the Groq API, displayed inline in the detail panel
+- **AI Analysis** — per-IP threat summaries generated through the Groq API (temperature 0.2), displayed inline in the
+  detail panel with a label: AI-generated, may be wrong, written only from the address's recorded events. The first
+  summary per address is cached in memory until a restart
 - **Incidents** — incident log with split-view details, status tracking, response tasks, notes, and ownership (assignee)
 - **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), close it with a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All)
 - **Detection Rules** — condition-based rules that raise alerts, open incidents, or block IPs (`ip =` takes one exact
