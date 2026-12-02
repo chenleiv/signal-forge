@@ -162,7 +162,7 @@
                   <button type="button" class="act-btn act-take"
                           [attr.aria-label]="'Take alert ' + alertLabel(alert)"
                           title="Take this alert: you become its owner and it moves to Investigation"
-                          (click)="take(alert.id, $event)">Take</button>
+                          (click)="take(alert, $event)">Take</button>
                   @if (!caseMap()[alert.id]) {
                     <button class="act-btn act-case"  (click)="createCase(alert.id, $event)">Create Case</button>
                   }
@@ -179,7 +179,7 @@
                     <button type="button" class="act-btn act-take"
                             [attr.aria-label]="'Take over alert ' + alertLabel(alert) + ' from ' + (alert.owner ?? 'its owner')"
                             title="Take over: you become the owner of this alert"
-                            (click)="take(alert.id, $event)">Take over</button>
+                            (click)="take(alert, $event)">Take over</button>
                   }
                   @if (canChange(alert)) {
                     <button type="button" class="act-btn act-close"
@@ -225,6 +225,7 @@
         </div>
         <app-alert-detail-drawer
           [alert]="selectedAlert()"
+          [canCreateCase]="canChange(selectedAlert()!)"
           (closed)="closeDrawer()"
           (caseCreated)="onCaseCreated(selectedAlert()!.id, $event)">
         </app-alert-detail-drawer>

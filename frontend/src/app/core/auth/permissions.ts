@@ -32,6 +32,7 @@ export const DENY_REASONS = {
   huntOwner: "Only the hunt's creator or an admin can delete this hunt",
   alertOwner: "Only the alert's owner, a manager or an admin can change this alert",
   alertClosed: 'This alert is closed',
+  alertOwnerChanged: "This alert's owner changed since you loaded it",
 } as const;
 
 /** Roles that work on and assign any incident (backend: INCIDENT_LEADS). */
@@ -177,7 +178,28 @@ export function canChangeAlert(user: CurrentUser | null, alert: Pick<ThreatAlert
   return deny(DENY_REASONS.alertOwner);
 }
 
+/**
+ * PATCH /api/alerts/{id} with its body (backend: check_alert_patch):
+ * canChangeAlert first, so a refused analyst still gets 403. Then, when the
+ * body names `expected_owner` (null: unowned) and the alert's owner differs,
+ * 409. A body without the field is not checked for the owner.
+ */
+export function canPatchAlert(
+  user: CurrentUser | null,
+  alert: Pick<ThreatAlert, 'status' | 'owner'>,
+  body: Record<string, unknown>,
+): Decision {
+  const decision = canChangeAlert(user, alert);
+  if (!decision.allowed) return decision;
+  if ('expected_owner' in body && body['expected_owner'] !== (alert.owner ?? null)) {
+    return { allowed: false, reason: DENY_REASONS.alertOwnerChanged, status: 409 };
+  }
+  return ALLOW;
+}
+
 const ALERT_SUMMARY_RAW_MAX = 1000;
+/** backend: schemas.MAX_SHORT, the limit on AlertPatch.expected_owner. */
+const EXPECTED_OWNER_MAX = 64;
 /** Control (Cc), format (Cf) and line or paragraph separator (Zl, Zp)
  *  characters, except the zero width joiner that joins emoji sequences
  *  (backend: schemas._forbidden_in_summary). */
@@ -220,6 +242,13 @@ export function checkAlertPatchBody(body: Record<string, unknown>): Decision {
     }
     const problem = alertSummaryProblem(summary.trim());
     if (problem) return invalid(problem);
+  }
+  if ('expected_owner' in body) {
+    const expected = body['expected_owner'];
+    if (expected !== null && typeof expected !== 'string') return invalid('expected_owner must be a string or null');
+    if (typeof expected === 'string' && summaryLength(expected) > EXPECTED_OWNER_MAX) {
+      return invalid(`String should have at most ${EXPECTED_OWNER_MAX} characters`);
+    }
   }
   return ALLOW;
 }

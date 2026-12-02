@@ -1,11 +1,11 @@
 {
-  "description": "RBAC permission matrix: the single source of truth for BOTH test suites. backend/tests/test_permission_matrix.py sends each request to the real API (allow -> 2xx, deny -> 403); frontend permissions.matrix.spec.ts runs it through the client-side check used by the UI and the demo simulator. Keep in sync with the matrix in the RBAC plan. Single admin: nobody (not even the admin) can grant or remove the admin role or delete the admin.",
+  "description": "RBAC permission matrix: the single source of truth for BOTH test suites. backend/tests/test_permission_matrix.py sends each request to the real API (allow -> 2xx, deny -> 403, conflict -> 409; deny and conflict change nothing); frontend permissions.matrix.spec.ts runs it through the client-side check used by the UI and the demo simulator. Keep in sync with the matrix in the RBAC plan. Single admin: nobody (not even the admin) can grant or remove the admin role or delete the admin.",
   "placeholders": {
     "{self}": "the caller's username",
     "{other}": "another user: bob for an analyst or admin, alice (an analyst) for a manager",
     "{third}": "a third user",
     "{incident}": "an SQLi incident whose assignee is given by 'owner' (self / other / none)",
-    "{alert}": "an existing alert: new when 'owner' is null or none, else taken (acknowledged) by the owner (self / other)",
+    "{alert}": "an existing alert: new when 'owner' is null or none, else taken (acknowledged) by the owner (self / other); a case's optional 'alert_status' (dismissed) sets its status, so the alert is closed",
     "{rule}": "an existing rule",
     "{hunt}": "a saved hunt whose created_by is given by 'owner' (self / other / none)",
     "{ip}": "a public IP",
@@ -652,7 +652,7 @@
       "expect": "allow"
     },
     {
-      "action": "dismiss alert",
+      "action": "close alert",
       "role": "analyst",
       "owner": null,
       "method": "PATCH",
@@ -663,7 +663,7 @@
       "expect": "allow"
     },
     {
-      "action": "dismiss alert",
+      "action": "close alert",
       "role": "admin",
       "owner": null,
       "method": "PATCH",
@@ -674,7 +674,7 @@
       "expect": "allow"
     },
     {
-      "action": "dismiss alert",
+      "action": "close alert",
       "role": "manager",
       "owner": null,
       "method": "PATCH",
@@ -751,7 +751,7 @@
       "expect": "allow"
     },
     {
-      "action": "dismiss alert",
+      "action": "close alert",
       "role": "analyst",
       "owner": "self",
       "method": "PATCH",
@@ -762,7 +762,7 @@
       "expect": "allow"
     },
     {
-      "action": "dismiss alert",
+      "action": "close alert",
       "role": "admin",
       "owner": "self",
       "method": "PATCH",
@@ -773,7 +773,7 @@
       "expect": "allow"
     },
     {
-      "action": "dismiss alert",
+      "action": "close alert",
       "role": "manager",
       "owner": "self",
       "method": "PATCH",
@@ -784,7 +784,7 @@
       "expect": "allow"
     },
     {
-      "action": "dismiss alert",
+      "action": "close alert",
       "role": "analyst",
       "owner": "other",
       "method": "PATCH",
@@ -795,7 +795,7 @@
       "expect": "deny"
     },
     {
-      "action": "dismiss alert",
+      "action": "close alert",
       "role": "admin",
       "owner": "other",
       "method": "PATCH",
@@ -806,7 +806,7 @@
       "expect": "allow"
     },
     {
-      "action": "dismiss alert",
+      "action": "close alert",
       "role": "manager",
       "owner": "other",
       "method": "PATCH",
@@ -815,6 +815,396 @@
         "status": "dismissed"
       },
       "expect": "allow"
+    },
+    {
+      "action": "close alert with verdict and summary",
+      "role": "analyst",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close alert with verdict and summary",
+      "role": "admin",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close alert with verdict and summary",
+      "role": "manager",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close alert with verdict and summary",
+      "role": "analyst",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner"
+      },
+      "expect": "deny"
+    },
+    {
+      "action": "close alert with verdict and summary",
+      "role": "admin",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close alert with verdict and summary",
+      "role": "manager",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "take alert with expected owner",
+      "role": "analyst",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged",
+        "expected_owner": null
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "take alert with expected owner",
+      "role": "admin",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged",
+        "expected_owner": null
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "take alert with expected owner",
+      "role": "manager",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged",
+        "expected_owner": null
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "take alert with expected owner",
+      "role": "analyst",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged",
+        "expected_owner": "{other}"
+      },
+      "expect": "deny"
+    },
+    {
+      "action": "take alert with expected owner",
+      "role": "admin",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged",
+        "expected_owner": "{other}"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "take alert with expected owner",
+      "role": "manager",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged",
+        "expected_owner": "{other}"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "take alert with a stale expected owner",
+      "role": "analyst",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged",
+        "expected_owner": null
+      },
+      "expect": "deny"
+    },
+    {
+      "action": "take alert with a stale expected owner",
+      "role": "admin",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged",
+        "expected_owner": null
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "take alert with a stale expected owner",
+      "role": "manager",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged",
+        "expected_owner": null
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "close alert with a stale expected owner",
+      "role": "analyst",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner",
+        "expected_owner": null
+      },
+      "expect": "deny"
+    },
+    {
+      "action": "close alert with a stale expected owner",
+      "role": "admin",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner",
+        "expected_owner": null
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "close alert with a stale expected owner",
+      "role": "manager",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner",
+        "expected_owner": null
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "take closed alert",
+      "role": "analyst",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "alert_status": "dismissed",
+      "expect": "conflict"
+    },
+    {
+      "action": "take closed alert",
+      "role": "admin",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "alert_status": "dismissed",
+      "expect": "conflict"
+    },
+    {
+      "action": "take closed alert",
+      "role": "manager",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "alert_status": "dismissed",
+      "expect": "conflict"
+    },
+    {
+      "action": "close closed alert",
+      "role": "analyst",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner"
+      },
+      "alert_status": "dismissed",
+      "expect": "conflict"
+    },
+    {
+      "action": "close closed alert",
+      "role": "admin",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner"
+      },
+      "alert_status": "dismissed",
+      "expect": "conflict"
+    },
+    {
+      "action": "close closed alert",
+      "role": "manager",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "false_positive",
+        "summary": "Known scanner"
+      },
+      "alert_status": "dismissed",
+      "expect": "conflict"
+    },
+    {
+      "action": "create case from alert",
+      "role": "analyst",
+      "owner": "self",
+      "method": "POST",
+      "path": "/api/alerts/{alert}/case",
+      "body": null,
+      "expect": "allow"
+    },
+    {
+      "action": "create case from alert",
+      "role": "admin",
+      "owner": "self",
+      "method": "POST",
+      "path": "/api/alerts/{alert}/case",
+      "body": null,
+      "expect": "allow"
+    },
+    {
+      "action": "create case from alert",
+      "role": "manager",
+      "owner": "self",
+      "method": "POST",
+      "path": "/api/alerts/{alert}/case",
+      "body": null,
+      "expect": "allow"
+    },
+    {
+      "action": "create case from alert",
+      "role": "analyst",
+      "owner": "other",
+      "method": "POST",
+      "path": "/api/alerts/{alert}/case",
+      "body": null,
+      "expect": "deny"
+    },
+    {
+      "action": "create case from alert",
+      "role": "admin",
+      "owner": "other",
+      "method": "POST",
+      "path": "/api/alerts/{alert}/case",
+      "body": null,
+      "expect": "allow"
+    },
+    {
+      "action": "create case from alert",
+      "role": "manager",
+      "owner": "other",
+      "method": "POST",
+      "path": "/api/alerts/{alert}/case",
+      "body": null,
+      "expect": "allow"
+    },
+    {
+      "action": "create case from closed alert",
+      "role": "analyst",
+      "owner": null,
+      "method": "POST",
+      "path": "/api/alerts/{alert}/case",
+      "body": null,
+      "alert_status": "dismissed",
+      "expect": "conflict"
+    },
+    {
+      "action": "create case from closed alert",
+      "role": "admin",
+      "owner": null,
+      "method": "POST",
+      "path": "/api/alerts/{alert}/case",
+      "body": null,
+      "alert_status": "dismissed",
+      "expect": "conflict"
+    },
+    {
+      "action": "create case from closed alert",
+      "role": "manager",
+      "owner": null,
+      "method": "POST",
+      "path": "/api/alerts/{alert}/case",
+      "body": null,
+      "alert_status": "dismissed",
+      "expect": "conflict"
     },
     {
       "action": "block IP",

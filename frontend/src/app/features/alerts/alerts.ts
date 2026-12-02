@@ -321,11 +321,13 @@ export class Alerts implements OnInit {
 
   /** Take: the current user becomes the owner and the alert moves to
    *  Investigation. A manager or admin taking someone else's alert takes it
-   *  over. */
-  take(id: string, event: Event) {
+   *  over. Sends the owner shown on the card: if it changed meanwhile the
+   *  server refuses (409) and the list reloads. */
+  take(alert: ThreatAlert, event: Event) {
     event.stopPropagation();
     this.actionError.set(null);
-    this.store.takeAlert(id)
+    const id = alert.id;
+    this.store.takeAlert(id, alert.owner ?? null)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: updated => {
@@ -362,7 +364,8 @@ export class Alerts implements OnInit {
     const id = alert.id;
     this.closeBusy.set(true);
     this.closeError.set(null);
-    this.store.closeAlert(id, choice.verdict, choice.summary)
+    // The owner shown when the dialog opened: a change meanwhile is a 409.
+    this.store.closeAlert(id, choice.verdict, choice.summary, alert.owner ?? null)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: updated => {

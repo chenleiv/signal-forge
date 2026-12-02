@@ -5,6 +5,7 @@ import { AuthService } from './auth';
 import {
   Decision,
   canChangeAlert,
+  canPatchAlert,
   checkAlertPatchBody,
   canManageConfiguration,
   canCreateUser,
@@ -109,6 +110,11 @@ export class DemoSimulatorService {
       // caller and the alert (403, 409).
       const shape = checkAlertPatchBody(body);
       if (!shape.allowed) return shape;
+      const alert = this.currentAlert(p[1]);
+      if (alert) return canPatchAlert(user, alert, body);
+    }
+    if ((p = path.match(/^\/api\/alerts\/([^/]+)\/case$/)) && m === 'POST') {
+      // Same rule as Take and Close (backend: check_alert_work).
       const alert = this.currentAlert(p[1]);
       if (alert) return canChangeAlert(user, alert);
     }

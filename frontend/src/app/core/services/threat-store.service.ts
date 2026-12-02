@@ -193,14 +193,19 @@ export class ThreatStoreService {
     return this.http.get<AlertSummaryMetrics>('/api/alerts/summary');
   }
 
-  /** Take: the caller becomes the owner. "acknowledged" is the API value. */
-  takeAlert(id: string) {
-    return this.http.patch<ThreatAlert>(`/api/alerts/${id}`, { status: 'acknowledged' });
+  /** Take: the caller becomes the owner. "acknowledged" is the API value.
+   *  `expectedOwner` is the owner the UI shows (null: unowned); the server
+   *  answers 409 when it has changed. */
+  takeAlert(id: string, expectedOwner: string | null) {
+    return this.http.patch<ThreatAlert>(`/api/alerts/${id}`, { status: 'acknowledged', expected_owner: expectedOwner });
   }
 
-  /** Close: "dismissed" is the API value. The UI always sends a verdict. */
-  closeAlert(id: string, verdict: AlertVerdict, summary: string | null) {
-    return this.http.patch<ThreatAlert>(`/api/alerts/${id}`, { status: 'dismissed', verdict, summary });
+  /** Close: "dismissed" is the API value. The UI always sends a verdict and
+   *  the owner it shows, as for Take. */
+  closeAlert(id: string, verdict: AlertVerdict, summary: string | null, expectedOwner: string | null) {
+    return this.http.patch<ThreatAlert>(
+      `/api/alerts/${id}`, { status: 'dismissed', verdict, summary, expected_owner: expectedOwner },
+    );
   }
 
   createCaseFromAlert(id: string) {
