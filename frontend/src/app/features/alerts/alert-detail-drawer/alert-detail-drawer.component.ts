@@ -71,6 +71,10 @@ export function allocatePoints(shares: number[], target: number): number[] {
 })
 export class AlertDetailDrawerComponent {
   alert        = input<ThreatAlert | null>(null);
+  /** May the current user open a case from this alert (permissions:
+   *  canChangeAlert, the server's rule)? Create Case is hidden when not;
+   *  View Case for a case opened here stays. */
+  canCreateCase = input(true);
   closed       = output<void>();
   caseCreated  = output<string>();
 

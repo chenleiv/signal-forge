@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from rate_limit import READ_LIMIT, WRITE_LIMIT, limiter
-from authz import check_alert_patch
+from authz import check_alert_patch, check_alert_work
 from schemas import AlertPatch
 from store import alerts_store, _blocked_ips, _find_alert, keep_taken_within_cap, verify_token
 from routers.incidents import build_incident_for_ip
@@ -99,6 +99,9 @@ async def create_case_from_alert(
     alert = _find_alert(alert_id)
     if alert is None:
         raise HTTPException(status_code=404, detail="Alert not found")
+    # Same rule as Take and Close: anyone on an untaken alert, the owner, a
+    # manager or an admin on a taken one (403), nobody on a closed one (409).
+    check_alert_work(user, alert)
     ip = alert.get("ip")
     if not ip:
         raise HTTPException(status_code=400, detail="Alert has no associated IP")
