@@ -16,6 +16,40 @@ to anything listed here.
 
 ---
 
+## 2026-12-02 · Alerts stay in memory; the README says what a restart clears
+
+**Decision.** Owner decision, option A: no code change. Alerts stay in the
+server's memory only (`store.alerts_store`), with or without `DATABASE_URL`.
+The README now has "Alert storage: what a restart clears": every alert (new,
+taken with its owner, closed with its verdict and summary), the alert
+metrics computed from them, and the ID counter; not the database contents
+(users, incidents including cases opened from alerts, rules, behavioral
+settings, the feed snapshot). It also states the eviction caps and that demo
+mode keeps Take and Close in the browser tab until a reload. The setup line
+"Without `DATABASE_URL` everything is kept in memory" now adds that alerts
+are in memory either way. This matches the earlier entries ("Take an alert
+with an owner", "Close an alert with a verdict").
+
+**Reason.** The public deployment runs in demo mode, where Take and Close
+never reach the server, so persisting them on the server changes nothing for
+it. The README line suggested a database keeps everything.
+
+**Alternatives rejected.**
+- Persisting taken and closed alerts in the database (option B): a new table
+  and migration, `db_ops` and a repository with memory and database parity,
+  loading at startup, and an `await` between the owner check and the write,
+  so a conditional `UPDATE` would replace the single-step check. It would not
+  remove the single-worker assumption (new alerts are made per process), and
+  pruning stored alerts needs a retention rule, since startup must never
+  delete data. About one to two days.
+- A periodic snapshot of taken and closed alerts restored at startup, like
+  the feed snapshot (option C): smaller, but a crash loses the changes since
+  the last snapshot. Left for when `DEMO_MODE=false` deployments matter.
+
+Files: `README.md`, `docs/DECISIONS.md`. No test changed or added.
+
+---
+
 ## 2026-12-02 · Alerts summary tiles: labels and values wrap, never cut
 
 **Decision.** In `features/alerts/alerts.scss` the summary tiles' labels and
