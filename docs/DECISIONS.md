@@ -151,9 +151,12 @@ Commits: 4ca2ee6, bd8df1d.
   (such as a false-positive rate per detection source) was added.
 - **Memory only.** Closed alerts, with their verdicts and summaries, live
   only in memory (`alerts_store`). They count toward the 100 new-or-closed
-  alerts kept (`MAX_UNTAKEN_ALERTS`), so on a busy feed a verdict is gone
-  after 100 newer new or closed alerts, and every verdict is gone after a
-  server restart.
+  alerts kept (`MAX_UNTAKEN_ALERTS`). The oldest of that group goes first,
+  and a closed alert counts from when it was closed, not when it was
+  created, so on a busy feed a verdict is gone after 100 new or closed
+  alerts arrive or are closed after it, and every verdict is gone after a
+  server restart. Demo mode applies the same shared cap and order to the
+  alerts closed in the browser.
 
 **Reason.** A closed alert should record what the analyst decided and why,
 so the Closed tab is a usable record and false positives can be told apart
