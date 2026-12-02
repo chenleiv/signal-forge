@@ -49,12 +49,13 @@ no message, losing an analyst's work in progress.
 - Only a counter or a warning (option D): the Investigation tab already
   shows the total; a warning still loses data.
 
-**Test changes needing the owner's approval (not made).**
+**Test changed with the owner's approval.**
 `backend/tests/test_alerts_take_owner.py::test_taking_past_the_cap_evicts_the_oldest_taken_alert`
-asserts the old behavior (the third take with a cap of 2 evicts the oldest)
-and now fails with `409`. Proposed change: expect the third take to get
-`409` `INVESTIGATION_FULL` and all three alerts kept (the first two taken,
-the third new). Not edited without approval.
+asserted the old silent drop. It is now
+`test_the_101st_take_is_refused_and_a_takeover_still_works`: 100 takes
+through the API, the 101st gets `409` `INVESTIGATION_FULL`, no taken alert
+is evicted, and a manager's takeover of a taken alert still works with the
+count staying at 100.
 
 Tests: new `backend/tests/test_alert_take_cap.py` and
 `frontend/src/app/core/services/demo-simulator.take-cap.spec.ts`; nine new
