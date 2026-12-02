@@ -265,8 +265,8 @@ All endpoints require a session except those marked *public*. Role requirements 
 | PATCH | `/api/incidents/{id}/tasks` | Update completed response tasks | assignee, manager or admin |
 | POST | `/api/incidents/from-ip` | Open a case for an IP (assigned to the creator) | any user |
 | GET | `/api/alerts`, `/api/alerts/summary` | Alerts and metrics | any user |
-| PATCH | `/api/alerts/{id}` | Take (`{"status": "acknowledged"}`, sets `owner` and `taken_at`) / dismiss; `409` on a dismissed alert | any user; someone else's alert: manager or admin |
-| POST | `/api/alerts/{id}/case` | Open a case from an alert (assigned to the creator) | any user |
+| PATCH | `/api/alerts/{id}` | Take (`{"status": "acknowledged"}`, sets `owner` and `taken_at`) / dismiss; optional `expected_owner` (the owner the caller saw, `null` for unowned): `409` when it changed; `409` on a dismissed alert | any user; someone else's alert: manager or admin |
+| POST | `/api/alerts/{id}/case` | Open a case from an alert (assigned to the creator); `409` on a dismissed alert | any user; someone else's alert: manager or admin |
 | GET | `/api/rules` | Detection rules | any user |
 | POST, PATCH, DELETE | `/api/rules`, `/api/rules/{id}` | Create / edit / toggle / delete rules | admin |
 | GET | `/api/behavioral/settings` | Behavioral detection settings | any user |
@@ -374,7 +374,8 @@ For the findings, fixes, accepted risks and how to verify them, see [docs/SECURI
 | Change incident status, add notes, update tasks | own incidents only | ✓ | ✓ |
 | Take an unassigned incident for themselves | ✓ | ✓ | ✓ |
 | Assign / reassign / unassign any incident | ✗ | ✓ | ✓ |
-| Open a case from an IP or an alert (assigned to the creator) | ✓ | ✓ | ✓ |
+| Open a case from an IP, or from an alert they own or nobody owns (assigned to the creator) | ✓ | ✓ | ✓ |
+| Open a case from an alert someone else owns | ✗ | ✓ | ✓ |
 | Take a new alert, dismiss an alert they own or nobody owns | ✓ | ✓ | ✓ |
 | Take over or dismiss an alert someone else owns | ✗ | ✓ | ✓ |
 | Block / unblock IPs, command console, save hunts | ✓ | ✓ | ✓ |

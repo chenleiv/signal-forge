@@ -16,6 +16,83 @@ to anything listed here.
 
 ---
 
+## 2026-12-02 · Alert owner checks: expected_owner on Take and Close, and Create Case
+
+**Decision.** Two authorization fixes from the final alerts review:
+- **`expected_owner`** (`backend/schemas.py` `AlertPatch`,
+  `authz.check_alert_patch`). `PATCH /api/alerts/{id}` accepts an optional
+  `expected_owner`: the owner the caller saw, `null` for unowned (a string of
+  at most 64 characters, else `422`). When it is sent and differs from the
+  alert's current owner, the answer is `409` "This alert's owner changed
+  since you loaded it" and nothing changes. When it is left out, nothing
+  about the owner is checked (old API clients are unaffected). Order: `404`,
+  `422` (body), `409` "This alert is closed", `403` (an analyst on someone
+  else's alert), then the new `409`. Because `403` comes first, the
+  second-analyst race still gets `403`. A taken alert with no owner counts
+  as `null`.
+- **UI** (`features/alerts`, `threat-store.service.ts`). Take sends the
+  owner shown on the card; Close sends the owner shown when the dialog
+  opened. A `409` goes through the existing refused-request path: the
+  dialog closes, the reason is shown, and the list and the Closed tab
+  reload. Demo mode mirrors the rule (`permissions.canPatchAlert`, and
+  `checkAlertPatchBody` for the field's shape).
+- **Create Case from an alert** (`POST /api/alerts/{id}/case`,
+  `authz.check_alert_work`). Same rule as Take and Close (owner decision,
+  option B): anyone on an untaken alert; the owner, a manager or an admin on
+  a taken one (another analyst gets `403`); a closed alert gets `409` for
+  everyone. A refused request creates no case. The alert drawer hides
+  Create Case where the server would refuse (a View Case for a case opened
+  in the drawer stays); the IP pivots stay. Demo mode mirrors the rule.
+- **Permission matrix.** Both runners accept `"expect": "conflict"` (`409`,
+  nothing changed) and an optional `"alert_status": "dismissed"` that closes
+  the alert fixture. "dismiss alert" is renamed "close alert". New rows:
+  Close with a verdict and summary, Take with a matching or stale
+  `expected_owner`, Close with a stale `expected_owner`, Take or Close on a
+  closed alert, and Create Case from an owned or closed alert.
+
+**Reason.** A manager could take over or close an alert they believed was
+unowned, because the server never knew what the caller saw. Create Case
+existed before the analyst workflow and checked nothing about the alert, so
+an analyst could open a case from another analyst's alert or from a closed
+one. One rule for every alert action keeps the server, the UI and the matrix
+simple.
+
+**Alternatives rejected.**
+- Making `expected_owner` required: breaks existing API clients.
+- `409` before `403`: would change the analyst race's answer and tell an
+  analyst who owns an alert they may not change. The owner is already shown
+  in the list, but the order keeps the old answers.
+- Create Case open to everyone (option A): inconsistent with Take and Close.
+- Create Case allowed on closed alerts for the owner or a lead (option C): a
+  second rule and more matrix rows. A case for a closed true positive can
+  still be opened from the IP (`POST /api/incidents/from-ip`).
+- Create Case only for the owner, a manager or an admin, even on new alerts
+  (option D): an extra Take before every case.
+- A separate matrix section for `409` rows: two lists to keep in step
+  (owner decision).
+
+**Known limits.**
+- This is a workflow rule, not a security boundary: any analyst can still
+  open a case for the same IP through `POST /api/incidents/from-ip`, and an
+  existing open case for the IP is returned, as before.
+- The check and the write still run as one step only on a single uvicorn
+  worker.
+- The drawer does not show a message when Create Case is refused by a race
+  (the button resets); the card's Create Case shows only on new alerts, as
+  before.
+
+Tests: new `backend/tests/test_alerts_expected_owner.py`,
+`backend/tests/test_alert_case_owner.py` (memory and database),
+`frontend/src/app/core/services/demo-simulator.expected-owner.spec.ts`,
+`frontend/src/app/features/alerts/alerts.expected-owner.spec.ts`,
+`frontend/src/app/features/alerts/alerts.case-permission.spec.ts`,
+`frontend/e2e/alerts-expected-owner.e2e.ts` (waits for one alerts poll) and
+`frontend/e2e/alerts-case-permission.e2e.ts` (no sizes measured). Changed
+with the owner's approval: `test_permission_matrix.py` and
+`permissions.matrix.spec.ts` (conflict expectation and `alert_status`).
+
+---
+
 ## 2026-12-01 · Alert detail drawer: the alert card sizes
 
 **Decision.** The alert detail drawer
@@ -131,6 +208,10 @@ Commits: 4ca2ee6, bd8df1d.
   first, so an invalid body gets `422` even on a closed or someone else's
   alert; the body's validity does not depend on the alert, so this reveals
   nothing. Demo mode still answers `403` "Read-only demo" before any of it.
+  (Updated, 2026-12-02: a close may carry `expected_owner` and gets `409`
+  when the owner changed; the matrix action is now "close alert", with
+  verdict-and-summary and closed-alert rows. See "Alert owner checks:
+  expected_owner on Take and Close, and Create Case".)
 - **Client mirror** (`core/auth/permissions.ts`). `canChangeAlert` is
   unchanged; `checkAlertPatchBody` and `alertSummaryProblem` mirror the
   server's validation for the dialog and the demo simulator, and the
@@ -225,7 +306,11 @@ stub renamed `closeAlert`), `alerts.dismissed.spec.ts` (badge text
   "Read-only demo" before the route runs. Before this change the route had
   no authorization at all. The client mirror is `canChangeAlert` in
   `core/auth/permissions.ts`, and `testing/permission-matrix.json` has the
-  new owned-alert cases.
+  new owned-alert cases. (Updated, 2026-12-02: the matrix's "dismiss alert"
+  action is renamed "close alert"; Take and Close may send `expected_owner`
+  (`409` when the owner changed), and Create Case from an alert follows this
+  same rule. See "Alert owner checks: expected_owner on Take and Close, and
+  Create Case".)
 - **Investigation: Mine and All** (`features/alerts`). The tab starts on
   Mine (alerts the current user owns; an acknowledged alert with no owner
   is not Mine) each time the page opens, not saved. Mine and All buttons
