@@ -141,8 +141,11 @@ Commits: 4ca2ee6, bd8df1d.
   within 20 characters of the limit), focus kept inside (Tab and Shift+Tab
   wrap), Escape or Cancel closes it, and focus returns to the Close button
   (or to the list when the alert has gone). A backdrop click does not close
-  it, so typed text is not lost. A `422` stays in the dialog; a `403` or
-  `409` closes it and shows the reason above the list. The Closed tab shows
+  it, so typed text is not lost. A `422` stays in the dialog with the
+  reason; a `429`, a `5xx` or a network error also stays in the dialog with
+  the typed summary and a message to try again. A `403` or `409` closes it
+  and shows the reason above the list; a `404` (the alert was evicted)
+  closes it and reloads the list. A `409` also reloads the Closed tab. The Closed tab shows
   each alert's verdict as a text badge, the summary, and "Closed by {user}
   · {time}". Controls are 32px tall, 44px at `$tablet` and below.
 - **Metrics.** No change. None of the current metrics should use the

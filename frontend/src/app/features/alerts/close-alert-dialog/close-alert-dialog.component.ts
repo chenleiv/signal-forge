@@ -52,7 +52,8 @@ export class CloseAlertDialogComponent {
   readonly alert = input.required<ThreatAlert>();
   /** True while the close request is in flight. */
   readonly busy = input(false);
-  /** A server refusal of the body (422), shown inside the dialog. */
+  /** Shown inside the dialog: a server refusal of the body (422), or a
+   *  failed request to retry (429, 5xx, network). */
   readonly serverError = input<string | null>(null);
 
   readonly confirmed = output<CloseAlertChoice>();
