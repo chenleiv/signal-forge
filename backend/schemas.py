@@ -92,10 +92,20 @@ class AlertPatch(_Body):
     """Take ("acknowledged") or close ("dismissed"). A close may carry a
     verdict and a short summary; neither is allowed with any other status.
     The verdict is optional here (API clients may close without one); the UI
-    always sends one."""
+    always sends one.
+
+    `expected_owner` is the owner the caller saw (null: unowned). When it is
+    sent and differs from the alert's current owner the change is refused
+    (409, authz.check_alert_patch). When it is left out nothing is checked."""
     status: Literal["acknowledged", "dismissed"]
     verdict: Optional[Literal["true_positive", "false_positive", "benign"]] = None
     summary: Optional[StrictStr] = Field(None, max_length=_ALERT_SUMMARY_RAW_MAX)
+    expected_owner: Optional[StrictStr] = Field(None, max_length=MAX_SHORT)
+
+    @property
+    def expects_owner(self) -> bool:
+        """True when the body names an expected owner, null included."""
+        return "expected_owner" in self.model_fields_set
 
     @model_validator(mode="after")
     def _close_fields(self):

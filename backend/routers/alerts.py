@@ -33,7 +33,7 @@ async def patch_alert(request: Request, alert_id: str, body: AlertPatch, user: C
     alert = _find_alert(alert_id)
     if alert is None:
         raise HTTPException(status_code=404, detail="Alert not found")
-    check_alert_patch(user, alert)
+    check_alert_patch(user, alert, expects_owner=body.expects_owner, expected_owner=body.expected_owner)
     if body.status == "dismissed":
         # Close: dismissed stays the closed state. The verdict and summary
         # are optional for API clients (the UI always sends a verdict).

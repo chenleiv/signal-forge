@@ -20,6 +20,7 @@ OWN_PASSWORD_IN_SETTINGS = "Change your own password in Settings (it asks for yo
 HUNT_OWNER_ONLY = "Only the hunt's creator or an admin can delete this hunt"
 ALERT_OWNER_ONLY = "Only the alert's owner, a manager or an admin can change this alert"
 ALERT_CLOSED = "This alert is closed"
+ALERT_OWNER_CHANGED = "This alert's owner changed since you loaded it"
 
 _UNSET = object()
 
@@ -84,19 +85,28 @@ def check_incident_patch(user: CurrentUser, incident: dict, body: dict) -> dict:
     return patch
 
 
-def check_alert_patch(user: CurrentUser, alert: dict) -> None:
-    """PATCH /api/alerts/{id} (take, or close with an optional verdict and
-    summary). A dismissed alert is closed: 409 for everyone. An alert nobody
-    owns, or one the caller owns: anyone. An alert someone else owns: only a
-    manager or an admin (take over or close); an analyst gets 403. The body's
-    shape (verdict values, summary limits) is checked earlier, by
-    schemas.AlertPatch (422)."""
+def check_alert_work(user: CurrentUser, alert: dict) -> None:
+    """Who may work on an alert. A dismissed alert is closed: 409 for
+    everyone. An alert nobody owns, or one the caller owns: anyone. An alert
+    someone else owns: only a manager or an admin; an analyst gets 403."""
     if alert.get("status") == "dismissed":
         raise HTTPException(status_code=409, detail=ALERT_CLOSED)
     owner = alert.get("owner")
     if owner is None or owner == user.username or user.role in INCIDENT_LEADS:
         return
     raise HTTPException(status_code=403, detail=ALERT_OWNER_ONLY)
+
+
+def check_alert_patch(user: CurrentUser, alert: dict, *, expects_owner: bool = False,
+                      expected_owner: Optional[str] = None) -> None:
+    """PATCH /api/alerts/{id} (take, or close with an optional verdict and
+    summary): check_alert_work first, so an analyst who may not change the
+    alert still gets 403. Then, when the body names the owner the caller saw
+    (null: unowned) and the alert's owner differs, 409 and nothing changes.
+    The body's shape is checked earlier, by schemas.AlertPatch (422)."""
+    check_alert_work(user, alert)
+    if expects_owner and alert.get("owner") != expected_owner:
+        raise HTTPException(status_code=409, detail=ALERT_OWNER_CHANGED)
 
 
 def can_delete_hunt(user: CurrentUser, hunt: dict) -> bool:
