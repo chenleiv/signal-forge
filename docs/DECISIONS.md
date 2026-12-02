@@ -117,10 +117,14 @@ Commits: 4ca2ee6, bd8df1d.
 - **Summary.** Trimmed, then at most **280 characters**, counted as Unicode
   code points (an emoji is one, on both server and client). A blank summary
   is stored as `null`. Refused with `422`: control characters (Unicode
-  category `Cc`, which includes line breaks and tabs) and the bidi override
-  and isolate characters U+202A–U+202E and U+2066–U+2069, so a summary
-  cannot display as other text. A raw value over 1000 characters is refused
-  before trimming. The dialog turns line breaks into spaces before sending.
+  category `Cc`, which includes line breaks and tabs), format characters
+  (`Cf`: the bidi marks, overrides and isolates, U+061C, zero-width
+  characters) and the line and paragraph separators (`Zl`, `Zp`), so a
+  summary cannot hide text or display as other text. The one `Cf` character
+  allowed is U+200D (zero width joiner), which joins emoji sequences such
+  as family and flag emoji (owner decision). A raw value over 1000 code
+  points is refused before trimming, with the server's message "String
+  should have at most 1000 characters" on both sides. The dialog turns line breaks into spaces before sending.
 - **Who may close.** Unchanged, in `authz.check_alert_patch`: an analyst
   closes a new alert or their own; a manager or an admin closes any alert;
   a closed alert is closed for everyone (`409`). The body is validated
@@ -181,7 +185,9 @@ from real incidents.
 - Python's `strip()` also removes the separators U+001C–U+001F and U+0085
   at the ends of a summary, which JavaScript's `trim()` does not; the
   client refuses them as control characters where the server would trim
-  them. The UI never sends them.
+  them. JavaScript's `trim()` also removes U+FEFF at the ends, which
+  Python's `strip()` does not; the server refuses it as a format
+  character. The UI never sends any of these.
 - The single-step check and write prevents two closes at once only with a
   single uvicorn worker, as for Take.
 

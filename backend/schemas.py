@@ -66,15 +66,24 @@ class OwnPasswordBody(_Body):
 
 ALERT_SUMMARY_MAX = 280      # characters (code points) after trimming
 _ALERT_SUMMARY_RAW_MAX = 1000
-# Bidi overrides and isolates: they can make a summary display as other text.
-_BIDI_CONTROLS = frozenset("‪‫‬‭‮⁦⁧⁨⁩")
+# Refused in a summary: control characters (Cc), format characters (Cf:
+# bidi marks, overrides and isolates, zero-width characters), which can
+# hide text or make it display as other text, and the line and paragraph
+# separators (Zl, Zp). The client mirrors this (permissions.ts).
+_SUMMARY_FORBIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+# The zero width joiner (Cf) joins emoji sequences, such as family emoji.
+_SUMMARY_ALLOWED_FORMAT = frozenset("\u200d")
+
+
+def _forbidden_in_summary(c: str) -> bool:
+    return unicodedata.category(c) in _SUMMARY_FORBIDDEN_CATEGORIES and c not in _SUMMARY_ALLOWED_FORMAT
 
 
 def alert_summary_problem(summary: str) -> Optional[str]:
     """Why a trimmed close summary is refused, or None."""
     if len(summary) > ALERT_SUMMARY_MAX:
         return f"summary is limited to {ALERT_SUMMARY_MAX} characters"
-    if any(unicodedata.category(c) == "Cc" or c in _BIDI_CONTROLS for c in summary):
+    if any(_forbidden_in_summary(c) for c in summary):
         return "summary cannot contain control characters"
     return None
 
