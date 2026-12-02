@@ -16,6 +16,67 @@ to anything listed here.
 
 ---
 
+## 2026-12-02 · Failed Take and Close checked against a real server
+
+**Decision.** The `404`, `429` and `5xx` paths of Take and Close, so far
+covered only by stubs, were checked against the real backend
+(`DEMO_MODE=false`, no database, no external keys, a local feed file, a rule
+`score > 0` so alerts arrived about once a second) with the production
+build in Chromium. The harness (a launcher and a browser script) lived
+outside the repository and is not committed. No code changed. Results
+(desktop viewport):
+
+| Case | Server answer | What the page showed |
+|---|---|---|
+| Take, alert evicted (100 newer alerts, about 70 s) | `404`, JSON `{"detail":"Alert not found"}` | "This alert is no longer available; the list was reloaded", list reloaded |
+| Close, alert evicted | same `404` | dialog closed, same message |
+| Take after 30 writes to the same alert | `429`, JSON `{"error":"Rate limit exceeded: 30 per 1 minute"}`, `Retry-After: 60` | "Too many requests. Wait a moment, then try again." |
+| Close, same | same `429` | dialog stayed open, same message inside it, typed summary kept |
+| Take, error raised in the route | `500`, `text/plain` "Internal Server Error" | "Could not take the alert. Try again." |
+| Close, same | same `500` | dialog stayed open, "Could not close the alert. Try again.", summary kept; sent again after the fault: `200`, dialog closed |
+
+How each was produced: the page's alert reads were frozen after one load
+(reads only, every write went to the server) while the server really
+evicted the two oldest alerts; the `429` came from 30 real writes with a
+stale `expected_owner` (`409`, nothing changed, each counted); the `5xx`
+was forced. Take and Close touch memory only, so no natural `5xx` exists;
+the launcher made the route's owner check raise while a flag file existed,
+so the app's own error handling answered. That is a forced fault, not an
+observed one.
+
+**Found, not changed (for the owner).**
+- **The per-IP limits count per URL, not per route.** slowapi's default
+  `key_style` is `"url"`, so `WRITE_LIMIT` on `PATCH /api/alerts/{id}` is
+  30 a minute per client **per alert**: after 30 writes to one alert got
+  `429`, a Take on another alert got `200`. The same holds for every
+  limited route with a path parameter (incidents, rules, users, IP
+  lookups; the per-user `KeyedLimit` quotas are not affected). The comment
+  in `rate_limit.py` ("cap scripted floods of writes") assumes a per-route
+  count.
+- **An unhandled `500` has no security headers.** It is answered by
+  Starlette's outermost error middleware, outside
+  `SecurityHeadersMiddleware`: a `404` from the same route carries
+  `Cache-Control`, CSP, `X-Content-Type-Options` and the rest, the `500`
+  only `content-type` and `content-length`. The body is the fixed text
+  "Internal Server Error".
+
+**Reason.** The UI's handling of these codes was only proven against
+stubbed responses, which could differ from the real ones (for example, the
+`429` body has `error`, not `detail`).
+
+**Alternatives rejected.**
+- A real-server e2e in CI: it needs a second server with `DEMO_MODE=false`
+  in the e2e job (owner decision: not now).
+- Committing a fault switch for the `5xx`: a test-only hook in production
+  code.
+
+Tests (run in CI): new `backend/tests/test_alert_write_failures.py` (the
+`404`, `429` with `Retry-After`, and a `500` that reveals nothing, for Take
+and Close) and `frontend/src/app/features/alerts/alerts.write-failures.spec.ts`
+(the page fed the exact recorded responses). No existing test changed.
+
+---
+
 ## 2026-12-02 · Create Case in the alert drawer explains a refusal
 
 **Decision.** When Create Case in the alert drawer fails, the drawer hands
