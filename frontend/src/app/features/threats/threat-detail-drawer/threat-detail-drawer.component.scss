@@ -325,6 +325,14 @@
   border-left: 3px solid $accent;
 }
 
+// Says what the summary is and what it was given (text, not color only).
+.ai-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: $muted;
+}
+
 .ai-loading {
   display: flex;
   align-items: center;

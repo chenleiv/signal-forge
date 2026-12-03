@@ -7,7 +7,9 @@ import {
   canChangeAlert,
   canPatchAlert,
   checkAlertPatchBody,
+  checkRuleBody,
   canManageConfiguration,
+  DENY_REASONS,
   canCreateUser,
   canDeleteHunt,
   canDeleteUser,
@@ -93,7 +95,12 @@ export class DemoSimulatorService {
     let p: RegExpMatchArray | null;
 
     if (/^\/api\/(rules(\/[^/]+)?|behavioral\/settings)$/.test(path) && m !== 'GET') {
-      return canManageConfiguration(user);
+      const decision = canManageConfiguration(user);
+      // As on the server: require_admin (403) first, then the body (422).
+      if (decision.allowed && /^\/api\/rules(\/[^/]+)?$/.test(path) && body && typeof body === 'object') {
+        return checkRuleBody(body as Record<string, unknown>);
+      }
+      return decision;
     }
     if (path === '/api/users' && m === 'POST') return canCreateUser(user, body);
     if ((p = path.match(/^\/api\/users\/([^/]+)$/))) {
@@ -111,7 +118,17 @@ export class DemoSimulatorService {
       const shape = checkAlertPatchBody(body);
       if (!shape.allowed) return shape;
       const alert = this.currentAlert(p[1]);
-      if (alert) return canPatchAlert(user, alert, body);
+      if (alert) {
+        const decision = canPatchAlert(user, alert, body);
+        if (!decision.allowed) return decision;
+        // The server's cap: a new take with MAX_KEPT_TAKEN already taken is
+        // refused (409); a takeover of a taken alert does not add one.
+        if (body['status'] === 'acknowledged' && alert.status !== 'acknowledged'
+            && this.takenCount() >= MAX_KEPT_TAKEN) {
+          return { allowed: false, reason: DENY_REASONS.investigationFull, status: 409 };
+        }
+        return decision;
+      }
     }
     if ((p = path.match(/^\/api\/alerts\/([^/]+)\/case$/)) && m === 'POST') {
       // Same rule as Take and Close (backend: check_alert_work).
@@ -327,6 +344,15 @@ export class DemoSimulatorService {
   private currentAlert(id: string): ThreatAlert | undefined {
     const base = this.keptAlerts.get(id) ?? this.seenAlerts.get(id) ?? this.store.alerts().find(a => a.id === id);
     return base ? { ...base, ...this.alertPatches.get(id) } : undefined;
+  }
+
+  /** Alerts taken as the user sees them: kept copies and server copies,
+   *  each once. */
+  private takenCount(): number {
+    const ids = new Set([...this.seenAlerts.keys(), ...this.keptAlerts.keys()]);
+    let n = 0;
+    for (const id of ids) if (this.currentAlert(id)?.status === 'acknowledged') n++;
+    return n;
   }
 
   /** Store the alert's full copy, then trim to the caps: past

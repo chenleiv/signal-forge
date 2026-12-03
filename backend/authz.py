@@ -21,6 +21,9 @@ HUNT_OWNER_ONLY = "Only the hunt's creator or an admin can delete this hunt"
 ALERT_OWNER_ONLY = "Only the alert's owner, a manager or an admin can change this alert"
 ALERT_CLOSED = "This alert is closed"
 ALERT_OWNER_CHANGED = "This alert's owner changed since you loaded it"
+# Past store.MAX_TAKEN_ALERTS a new take is refused, so no taken alert is
+# ever dropped. The number matches the cap (tests check both).
+INVESTIGATION_FULL = "100 alerts are under investigation; close some before taking more"
 
 _UNSET = object()
 

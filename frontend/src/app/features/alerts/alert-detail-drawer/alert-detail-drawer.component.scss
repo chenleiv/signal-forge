@@ -88,6 +88,18 @@
   flex-shrink: 0;
 }
 
+// Why Create Case failed: the list's .action-error, shown in the drawer
+// because on phones the drawer covers the list.
+.case-error {
+  margin: 0;
+  padding: 10px 18px;
+  border-bottom: 1px solid $border;
+  font-size: 13px;
+  line-height: 1.5;
+  color: $sev-critical;
+  flex-shrink: 0;
+}
+
 // The alert card's action size (.act-btn in alerts.scss): 32px, 12px text;
 // 44px on touch screens (see the media query below).
 .action-btn {

@@ -5,7 +5,7 @@
     "{other}": "another user: bob for an analyst or admin, alice (an analyst) for a manager",
     "{third}": "a third user",
     "{incident}": "an SQLi incident whose assignee is given by 'owner' (self / other / none)",
-    "{alert}": "an existing alert: new when 'owner' is null or none, else taken (acknowledged) by the owner (self / other); a case's optional 'alert_status' (dismissed) sets its status, so the alert is closed",
+    "{alert}": "an existing alert: new when 'owner' is null or none, else taken (acknowledged) by the owner (self / other); a case's optional 'alert_status' (dismissed) sets its status, so the alert is closed; a case's optional 'taken_alerts' is how many alerts are taken in all before the request (the alert itself counts when it is taken; the others are taken by {third}), so 100 fills the taken cap",
     "{rule}": "an existing rule",
     "{hunt}": "a saved hunt whose created_by is given by 'owner' (self / other / none)",
     "{ip}": "a public IP",
@@ -1205,6 +1205,117 @@
       "body": null,
       "alert_status": "dismissed",
       "expect": "conflict"
+    },
+    {
+      "action": "take alert with 100 taken",
+      "role": "analyst",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "taken_alerts": 100,
+      "expect": "conflict"
+    },
+    {
+      "action": "take alert with 100 taken",
+      "role": "admin",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "taken_alerts": 100,
+      "expect": "conflict"
+    },
+    {
+      "action": "take alert with 100 taken",
+      "role": "manager",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "taken_alerts": 100,
+      "expect": "conflict"
+    },
+    {
+      "action": "take alert with 100 taken",
+      "role": "analyst",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "taken_alerts": 100,
+      "expect": "deny"
+    },
+    {
+      "action": "take alert with 100 taken",
+      "role": "admin",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "taken_alerts": 100,
+      "expect": "allow"
+    },
+    {
+      "action": "take alert with 100 taken",
+      "role": "manager",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "acknowledged"
+      },
+      "taken_alerts": 100,
+      "expect": "allow"
+    },
+    {
+      "action": "close alert with 100 taken",
+      "role": "analyst",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "benign"
+      },
+      "taken_alerts": 100,
+      "expect": "allow"
+    },
+    {
+      "action": "close alert with 100 taken",
+      "role": "admin",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "benign"
+      },
+      "taken_alerts": 100,
+      "expect": "allow"
+    },
+    {
+      "action": "close alert with 100 taken",
+      "role": "manager",
+      "owner": null,
+      "method": "PATCH",
+      "path": "/api/alerts/{alert}",
+      "body": {
+        "status": "dismissed",
+        "verdict": "benign"
+      },
+      "taken_alerts": 100,
+      "expect": "allow"
     },
     {
       "action": "block IP",

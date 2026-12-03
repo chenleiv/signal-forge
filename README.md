@@ -14,10 +14,13 @@ The public demo is read-only (every write except login and logout returns `403`)
 - **Analytics Dashboard** — summary cards (tracked IPs, events, events per minute, regions, high severity, critical alerts) and charts for severity distribution, attack types, regions and top attacking IPs (Apache ECharts)
 - **Threat Map** — animated D3.js world map showing attack origin → target lines in real time
 - **Threat Intelligence** — IP index with split-view detail panel, MITRE ATT&CK tags, event timeline, and AbuseIPDB enrichment (outside demo mode)
-- **AI Analysis** — per-IP threat summaries generated through the Groq API, displayed inline in the detail panel
+- **AI Analysis** — per-IP threat summaries generated through the Groq API (temperature 0.2), displayed inline in the
+  detail panel with a label: AI-generated, may be wrong, written only from the address's recorded events. The first
+  summary per address is cached in memory until a restart
 - **Incidents** — incident log with split-view details, status tracking, response tasks, notes, and ownership (assignee)
 - **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), close it with a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All)
-- **Detection Rules** — condition-based rules that raise alerts, open incidents, or block IPs
+- **Detection Rules** — condition-based rules that raise alerts, open incidents, or block IPs (`ip =` takes one exact
+  address, `422` otherwise; `ip contains` matches part of an address; there are no ranges)
 - **Threat Hunting** — query recent events and save hunts
 - **Command Console** — terminal panel (toggle with `` ` ``) with commands: `help`, `status`, `block ip`, `unblock ip`, `scan`, and `clear` (handled in the browser)
 - **Export** — CSV, PDF, JSON and Markdown export of the threat table and the incident list. JSON holds typed
@@ -131,6 +134,7 @@ python3 -m uvicorn main:app --reload
 Backend runs on `http://localhost:8000`. API docs (Swagger UI at `/docs`, ReDoc at `/redoc`) are served only with
 `ENABLE_API_DOCS=true`, for local development; otherwise those paths fall through to the SPA.
 Without `DATABASE_URL` everything is kept in memory; with it, migrations run on startup and a failed migration stops the server.
+Alerts are in memory either way, so a restart clears them (see "Alert storage: what a restart clears").
 
 ### Environment variables
 
@@ -390,9 +394,30 @@ For a saved hunt, "own" means `created_by` is the caller; a hunt with no `create
 only. Managers have no extra rights over other users' hunts. The saved hunts list is shared and shows every owner.
 Denied actions return `403` with a clear message. Every field of a request is checked against the incident's
 current state; with a database, the write is conditional on the assignee the check saw (`409` if it changed).
-For an alert, "own" means `owner` is the caller; a closed alert gets `409` for everyone. Alerts live in memory only,
-and the owner check and the write run as one step only on a single uvicorn worker, so `WEB_CONCURRENCY` must not be
-set (see the Deployment checklist).
+For an alert, "own" means `owner` is the caller; a closed alert gets `409` for everyone. Alerts live in memory only
+(see "Alert storage" below), and the owner check and the write run as one step only on a single uvicorn worker, so
+`WEB_CONCURRENCY` must not be set (see the Deployment checklist).
+
+#### Alert storage: what a restart clears
+
+Alerts are kept **in the server's memory only**, with or without `DATABASE_URL`; there is no alerts table. A
+restart of the server process (a deploy, a crash, a host restart) clears **every alert**:
+- new alerts (Main),
+- taken alerts with their owner and take time (Investigation, Mine and All),
+- closed alerts with their verdict, summary, `closed_by` and `closed_at` (Closed),
+- and with them Active Threats, Critical Alerts, Top Attack and Avg time to take, which are computed from the kept
+  alerts. Alert IDs start again from `ALT-0001`.
+
+A restart does **not** clear what is stored in the database when `DATABASE_URL` is set: users, incidents (cases,
+including those opened from an alert), rules with their hit counts, behavioral settings and the threat feed
+snapshot. A case opened from an alert stays after the alert is gone.
+
+Before any restart, alerts also leave memory by the eviction rules: at most 100 new or closed alerts are kept (the
+oldest goes first, a closed alert counted from its close time), and at most 100 taken alerts: with 100 taken, a new
+Take is refused with `409` "100 alerts are under investigation; close some before taking more" (a manager or admin
+taking over an alert that is already taken still works), so no taken alert is dropped. In demo mode, Take and
+Close happen in the browser: those alerts are kept by the open tab (same caps) until the page reloads, not by the
+server; a reload clears them.
 
 All rules live in `backend/authz.py`. The frontend mirrors them in `frontend/src/app/core/auth/permissions.ts`.
 [`testing/permission-matrix.json`](testing/permission-matrix.json) is the source of truth for both: the backend

@@ -33,6 +33,8 @@ export const DENY_REASONS = {
   alertOwner: "Only the alert's owner, a manager or an admin can change this alert",
   alertClosed: 'This alert is closed',
   alertOwnerChanged: "This alert's owner changed since you loaded it",
+  /** backend: authz.INVESTIGATION_FULL (store.MAX_TAKEN_ALERTS taken). */
+  investigationFull: '100 alerts are under investigation; close some before taking more',
 } as const;
 
 /** Roles that work on and assign any incident (backend: INCIDENT_LEADS). */
@@ -249,6 +251,49 @@ export function checkAlertPatchBody(body: Record<string, unknown>): Decision {
     if (typeof expected === 'string' && summaryLength(expected) > EXPECTED_OWNER_MAX) {
       return invalid(`String should have at most ${EXPECTED_OWNER_MAX} characters`);
     }
+  }
+  return ALLOW;
+}
+
+/** backend: schemas.IP_EQUALS_MESSAGE. */
+export const IP_EQUALS_MESSAGE =
+  'ip = needs one IP address, such as 203.0.113.7 ' +
+  '(not a range or part of an address; use contains for part of an address)';
+
+/** Dotted IPv4 with four parts of 0-255, no leading zeros (Python's
+ *  ipaddress rule). */
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+
+/** One IPv4 or IPv6 address, written exactly (backend: schemas._is_ip_address).
+ *  IPv6 is checked with the URL parser; unlike Python it refuses a zone
+ *  (fe80::1%eth0), which the UI never needs (the server still decides). */
+export function isIpAddress(value: unknown): boolean {
+  if (typeof value !== 'string' || value !== value.trim()) return false;
+  if (IPV4.test(value)) return true;
+  if (!value.includes(':') || /[[\]/%]/.test(value)) return false;
+  try {
+    new URL(`http://[${value}]/`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Why a rule condition is refused, or null. Only the rule the server adds
+ *  on top of the shape: `ip =` needs one address (backend:
+ *  schemas.RuleCondition._single_address). */
+export function ruleConditionProblem(cond: { field?: unknown; operator?: unknown; value?: unknown }): string | null {
+  if (cond.field === 'ip' && cond.operator === '=' && !isIpAddress(cond.value)) return IP_EQUALS_MESSAGE;
+  return null;
+}
+
+/** A rule body's conditions, as the server checks them (422). */
+export function checkRuleBody(body: Record<string, unknown>): Decision {
+  const conditions = body['conditions'];
+  if (!Array.isArray(conditions)) return ALLOW;
+  for (const cond of conditions) {
+    const problem = cond && typeof cond === 'object' ? ruleConditionProblem(cond as Record<string, unknown>) : null;
+    if (problem) return { allowed: false, reason: problem, status: 422 };
   }
   return ALLOW;
 }

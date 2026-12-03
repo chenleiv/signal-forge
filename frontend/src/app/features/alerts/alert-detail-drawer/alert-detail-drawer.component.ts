@@ -75,8 +75,13 @@ export class AlertDetailDrawerComponent {
    *  canChangeAlert, the server's rule)? Create Case is hidden when not;
    *  View Case for a case opened here stays. */
   canCreateCase = input(true);
+  /** Why the last Create Case failed, set by the page; null hides it. */
+  caseError    = input<string | null>(null);
   closed       = output<void>();
   caseCreated  = output<string>();
+  /** Create Case failed (the error as received): the page explains it and,
+   *  when the alert changed or is gone, reloads it. */
+  caseFailed   = output<unknown>();
 
   /** The real inputs of the risk score; empty when the server sent none. */
   readonly riskFactors = computed<RiskFactorRow[]>(() => {
@@ -133,7 +138,10 @@ export class AlertDetailDrawerComponent {
           this.caseCreated.emit(inc.id);
           this.router.navigate(['/incidents'], { queryParams: { id: inc.id } });
         },
-        error: () => this.creatingCase.set(false),
+        error: (err: unknown) => {
+          this.creatingCase.set(false);
+          this.caseFailed.emit(err);
+        },
       });
   }
 

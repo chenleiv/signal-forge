@@ -254,6 +254,19 @@
   gap: 6px;
 }
 
+// Why a condition or a save is refused (same text color as other errors).
+.cond-error,
+.save-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: $sev-critical;
+}
+
+.save-error {
+  margin-top: 12px;
+}
+
 .cond-select {
   background: var(--c-input);
   border: 1px solid $border;

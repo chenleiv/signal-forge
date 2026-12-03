@@ -16,6 +16,351 @@ to anything listed here.
 
 ---
 
+## 2026-12-02 · The 101st take is refused, not a silent drop
+
+**Decision.** Owner decision, option A. With `store.MAX_TAKEN_ALERTS` (100)
+alerts taken, `PATCH /api/alerts/{id}` with `{"status": "acknowledged"}` on
+an alert that is not taken gets `409` "100 alerts are under investigation;
+close some before taking more" (`authz.INVESTIGATION_FULL`,
+`store.taken_cap_reached`) and nothing changes. Order: `422`, `404`, `409`
+closed, `403`, `409` owner changed, then this `409`. Not refused: a manager
+or admin taking over an alert that is already taken (the count does not
+grow), taking your own alert again (no change), and Close. A close frees a
+place. `keep_taken_within_cap` stays as a safety net; through the API it
+never drops anything now.
+- **UI.** A `409` already goes through the refused-request path: the reason
+  above the list, and the list and the Closed tab reload. No UI change.
+- **Demo mode** (`DemoSimulatorService.authorize`). The same `409` once 100
+  alerts are taken as the user sees them (kept copies and server copies).
+  The kept-copy cap in `keepAlert` stays as a safety net.
+- **Permission matrix.** New rows: "take alert with 100 taken" (no owner:
+  `409` for every role; someone else's alert: analyst `403`, manager and
+  admin allowed, the takeover) and "close alert with 100 taken" (allowed).
+  Both runners read a new optional `taken_alerts` (taken in all before the
+  request) to set this up.
+
+**Reason.** Past the cap the oldest taken alert vanished with its owner and
+no message, losing an analyst's work in progress.
+
+**Alternatives rejected.**
+- A larger cap (option B): the same silent drop, later.
+- Dropping other users' alerts first (option C): still silent, and unfair to
+  them.
+- Only a counter or a warning (option D): the Investigation tab already
+  shows the total; a warning still loses data.
+
+**Test changed with the owner's approval.**
+`backend/tests/test_alerts_take_owner.py::test_taking_past_the_cap_evicts_the_oldest_taken_alert`
+asserted the old silent drop. It is now
+`test_the_101st_take_is_refused_and_a_takeover_still_works`: 100 takes
+through the API, the 101st gets `409` `INVESTIGATION_FULL`, no taken alert
+is evicted, and a manager's takeover of a taken alert still works with the
+count staying at 100.
+
+Tests: new `backend/tests/test_alert_take_cap.py` and
+`frontend/src/app/core/services/demo-simulator.take-cap.spec.ts`; nine new
+rows in `testing/permission-matrix.json`. Changed for those rows (owner
+asked for the matrix row): `backend/tests/test_permission_matrix.py` and
+`frontend/src/app/core/auth/permissions.matrix.spec.ts` (the optional
+`taken_alerts` fixture only).
+
+---
+
+## 2026-12-02 · Alerts stay in memory; the README says what a restart clears
+
+**Decision.** Owner decision, option A: no code change. Alerts stay in the
+server's memory only (`store.alerts_store`), with or without `DATABASE_URL`.
+The README now has "Alert storage: what a restart clears": every alert (new,
+taken with its owner, closed with its verdict and summary), the alert
+metrics computed from them, and the ID counter; not the database contents
+(users, incidents including cases opened from alerts, rules, behavioral
+settings, the feed snapshot). It also states the eviction caps and that demo
+mode keeps Take and Close in the browser tab until a reload. The setup line
+"Without `DATABASE_URL` everything is kept in memory" now adds that alerts
+are in memory either way. This matches the earlier entries ("Take an alert
+with an owner", "Close an alert with a verdict").
+
+**Reason.** The public deployment runs in demo mode, where Take and Close
+never reach the server, so persisting them on the server changes nothing for
+it. The README line suggested a database keeps everything.
+
+**Alternatives rejected.**
+- Persisting taken and closed alerts in the database (option B): a new table
+  and migration, `db_ops` and a repository with memory and database parity,
+  loading at startup, and an `await` between the owner check and the write,
+  so a conditional `UPDATE` would replace the single-step check. It would not
+  remove the single-worker assumption (new alerts are made per process), and
+  pruning stored alerts needs a retention rule, since startup must never
+  delete data. About one to two days.
+- A periodic snapshot of taken and closed alerts restored at startup, like
+  the feed snapshot (option C): smaller, but a crash loses the changes since
+  the last snapshot. Left for when `DEMO_MODE=false` deployments matter.
+
+Files: `README.md`, `docs/DECISIONS.md`. No test changed or added.
+
+---
+
+## 2026-12-02 · Alerts summary tiles: labels and values wrap, never cut
+
+**Decision.** In `features/alerts/alerts.scss` the summary tiles' labels and
+values wrap (`overflow-wrap: anywhere`, line height 1.3) instead of
+`white-space: nowrap`; the value's `overflow: hidden` and
+`text-overflow: ellipsis` and the phone-only label ellipsis are removed.
+Font sizes (label 10px, value 15px), the tile padding, the desktop row and
+the phone grid (`minmax(110px, 1fr)`, three per row at 390px) are unchanged.
+Words wrap at spaces; only a word longer than its tile breaks inside.
+
+**Reason.** On a phone a tile leaves about 72px for the label, so "Critical
+Alerts", "Active Threats", "Avg time to take" and "Blocked IPs" were cut with
+an ellipsis. Top Attack can be a rule name of up to 100 characters, which
+was cut on every width.
+
+**Alternatives rejected.**
+- Shorter labels ("Crit.", "Avg take"): harder to read and still cut a long
+  rule name.
+- Two tiles per row on phones: one more row of tiles above the list, and the
+  rule name would still be cut.
+- A tooltip with the full text: not available on touch screens.
+
+Tests: new `frontend/e2e/alerts-summary-tiles.e2e.ts` (phone, tablet,
+desktop; a long rule name as Top Attack; measured after every finite
+animation on the page has finished). It checks that no label or value is cut
+(`scrollWidth`, `scrollHeight`), that every line of text stays inside its
+tile, no ellipsis, the font sizes, no overlapping tiles and no sideways
+scroll. Against the old styles it failed on all three: on phone four labels
+and the long value were cut, on tablet and desktop the long value. With the
+change, `--repeat-each=5` on each width: 15 of 15 passed. No existing test
+changed.
+
+---
+
+## 2026-12-02 · AI summary: labelled, and a low temperature
+
+**Decision.** Owner decision, option A + B.
+- **Label** (`threat-detail-drawer.component.html`). Under every AI summary:
+  "AI-generated, may be wrong. Written from this address's recorded events
+  only (attack types, regions and MITRE techniques shown in this panel);
+  check them before acting." The summary points to it with
+  `aria-describedby`. Not shown with the limit message or without a summary.
+  The facts it names are already in the panel (Regions, the MITRE ATT&CK
+  section, the events table), so no API field was added.
+- **Temperature** (`routers/ip.py`, `GROQ_TEMPERATURE = 0.2`). The request
+  had no temperature, so the provider default (1.0) applied. 0.2 keeps a
+  rerun close to the first wording; 0 was not chosen because the model
+  (`openai/gpt-oss-20b`) reasons before answering and fully greedy decoding
+  can loop or repeat. The other request settings are unchanged.
+
+**Reason.** The summary is per IP address (the threat drawer), not per
+alert. It is cached per address in memory, so it is "run again" after a
+restart or once 5000 other addresses pushed it out, and a rerun could make
+different claims from the same data.
+
+**Alternatives rejected.**
+- Checking the output against the facts it was given (option C): a
+  heuristic that can refuse a good summary, and about half a day.
+- Storing the first summary in the database (option D): a migration, it goes
+  stale as events arrive, and the demo has no database.
+
+**Not verified.** How Groq's output changes at 0.2: no live call was made
+(it needs the key and a network call). A lower temperature makes reruns more
+alike, not more correct; the label covers that.
+
+Tests: new `backend/tests/test_ai_summary_temperature.py` and
+`frontend/src/app/features/threats/threat-detail-drawer/threat-detail-drawer.ai-label.spec.ts`.
+No existing test changed.
+
+---
+
+## 2026-12-02 · Rules: `ip =` needs one IP address
+
+**Decision.** A rule condition `ip =` must hold one IPv4 or IPv6 address,
+written exactly (`schemas.RuleCondition._single_address`, Python
+`ipaddress.ip_address`, no surrounding spaces); anything else is a `422`
+"ip = needs one IP address, such as 203.0.113.7 (not a range or part of an
+address; use contains for part of an address)", on create and on edit.
+`require_admin` still answers first, so a non-admin gets `403`. `ip
+contains`, the other fields and the matcher are unchanged. Rules already
+stored are not changed or checked: they load as before and can be disabled
+or deleted without being fixed.
+- **Client mirror** (`core/auth/permissions.ts`: `isIpAddress`,
+  `ruleConditionProblem`, `checkRuleBody`). The Rules editor shows the
+  reason under the condition (`role="alert"`, `aria-invalid`,
+  `aria-describedby`) once a value is typed, keeps Save disabled while any
+  condition would be refused, and now shows the server's reason when a save
+  is refused (before, a failed save did nothing visible). Demo mode answers
+  the same `422` after the admin check. IPv6 in the browser is checked with
+  the URL parser, which refuses a zone (`fe80::1%eth0`) that Python
+  accepts; the server decides.
+- **"Malware Indicator"** (owner decision: option (c) + (d)). The stored
+  rule compares `ip = 192.168.0.0/16`. It is not in any seed, migration or
+  code (`git log -S`): it is a row in the production database, created
+  through the Rules page or API, read from the live demo on 2026-11-29.
+  `store._eval_condition` compares `=` as an exact string, so it never
+  fired. Even an `in range` operator would not make it fire: the live feed
+  keeps public addresses only (`simulation._clean_ips`) and the demo
+  streams documentation ranges, so no event comes from 192.168.0.0/16. The
+  owner removes the row in production; this change stops new ones.
+
+**Reason.** A rule that can never match looks like coverage that is not
+there.
+
+**Alternatives rejected.**
+- Editing the row from code (a data migration): startup must never change
+  stored data, and the owner removes it.
+- A CIDR or `in range` operator (option (b)): a new operator in the schema,
+  matcher, editor and demo, and it would not make this rule fire. Left for
+  when range rules are wanted.
+- Making `=` match ranges: silently changes the meaning of every stored
+  rule.
+
+**Permission matrix.** No change: who may write rules is unchanged.
+
+Tests: new `backend/tests/test_rule_ip_equals.py`,
+`frontend/src/app/features/rules/rules.component.ip-equals.spec.ts`,
+`frontend/src/app/core/services/demo-simulator.rules.spec.ts`. No existing
+test changed (`test_request_limits.py`'s 65-character `ip =` value is still
+a `422`).
+
+---
+
+## 2026-12-02 · Failed Take and Close checked against a real server
+
+**Decision.** The `404`, `429` and `5xx` paths of Take and Close, so far
+covered only by stubs, were checked against the real backend
+(`DEMO_MODE=false`, no database, no external keys, a local feed file, a rule
+`score > 0` so alerts arrived about once a second) with the production
+build in Chromium. The harness (a launcher and a browser script) lived
+outside the repository and is not committed. No code changed. Results
+(desktop viewport):
+
+| Case | Server answer | What the page showed |
+|---|---|---|
+| Take, alert evicted (100 newer alerts, about 70 s) | `404`, JSON `{"detail":"Alert not found"}` | "This alert is no longer available; the list was reloaded", list reloaded |
+| Close, alert evicted | same `404` | dialog closed, same message |
+| Take after 30 writes to the same alert | `429`, JSON `{"error":"Rate limit exceeded: 30 per 1 minute"}`, `Retry-After: 60` | "Too many requests. Wait a moment, then try again." |
+| Close, same | same `429` | dialog stayed open, same message inside it, typed summary kept |
+| Take, error raised in the route | `500`, `text/plain` "Internal Server Error" | "Could not take the alert. Try again." |
+| Close, same | same `500` | dialog stayed open, "Could not close the alert. Try again.", summary kept; sent again after the fault: `200`, dialog closed |
+
+How each was produced: the page's alert reads were frozen after one load
+(reads only, every write went to the server) while the server really
+evicted the two oldest alerts; the `429` came from 30 real writes with a
+stale `expected_owner` (`409`, nothing changed, each counted); the `5xx`
+was forced. Take and Close touch memory only, so no natural `5xx` exists;
+the launcher made the route's owner check raise while a flag file existed,
+so the app's own error handling answered. That is a forced fault, not an
+observed one.
+
+**Found, not changed (for the owner).**
+- **The per-IP limits count per URL, not per route.** slowapi's default
+  `key_style` is `"url"`, so `WRITE_LIMIT` on `PATCH /api/alerts/{id}` is
+  30 a minute per client **per alert**: after 30 writes to one alert got
+  `429`, a Take on another alert got `200`. The same holds for every
+  limited route with a path parameter (incidents, rules, users, IP
+  lookups; the per-user `KeyedLimit` quotas are not affected). The comment
+  in `rate_limit.py` ("cap scripted floods of writes") assumes a per-route
+  count.
+- **An unhandled `500` has no security headers.** It is answered by
+  Starlette's outermost error middleware, outside
+  `SecurityHeadersMiddleware`: a `404` from the same route carries
+  `Cache-Control`, CSP, `X-Content-Type-Options` and the rest, the `500`
+  only `content-type` and `content-length`. The body is the fixed text
+  "Internal Server Error".
+
+**Reason.** The UI's handling of these codes was only proven against
+stubbed responses, which could differ from the real ones (for example, the
+`429` body has `error`, not `detail`).
+
+**Alternatives rejected.**
+- A real-server e2e in CI: it needs a second server with `DEMO_MODE=false`
+  in the e2e job (owner decision: not now).
+- Committing a fault switch for the `5xx`: a test-only hook in production
+  code.
+
+Tests (run in CI): new `backend/tests/test_alert_write_failures.py` (the
+`404`, `429` with `Retry-After`, and a `500` that reveals nothing, for Take
+and Close) and `frontend/src/app/features/alerts/alerts.write-failures.spec.ts`
+(the page fed the exact recorded responses). No existing test changed.
+
+---
+
+## 2026-12-02 · Create Case in the alert drawer explains a refusal
+
+**Decision.** When Create Case in the alert drawer fails, the drawer hands
+the error to the page (`caseFailed`), and the page answers as for Take and
+Close (`features/alerts/alerts.ts`, `onCaseFailed`):
+- `403` or `409` (someone took or closed the alert meanwhile): the server's
+  reason; `404` (the alert is gone): "This alert is no longer available; the
+  list was reloaded". The active list reloads, and on a `409` the Closed tab
+  too. The drawer then shows the reloaded copy of its alert when a list has
+  it, and Create Case stays hidden for that alert until the drawer closes or
+  another alert is opened.
+- `429`, a `5xx`, a network error or anything else: "Too many requests.
+  Wait a moment, then try again." or "Could not create the case. Try
+  again."; the button stays, nothing reloads.
+- The message shows inside the drawer, under its actions (`role="alert"`),
+  not above the list: on phones the drawer covers the list. It clears when
+  the drawer closes or another alert is opened.
+- After any refused Take or Close the drawer also shows the reloaded copy of
+  its alert (before, it kept the copy from when it was opened).
+
+**Reason.** The drawer ignored the error: the button reset with no message,
+so the analyst could not tell a race from a fault and kept clicking.
+
+**Alternatives rejected.**
+- The message above the list: hidden behind the drawer on phones.
+- Closing the drawer on a refusal: the analyst loses the context they were
+  reading.
+- Mapping the errors inside the drawer: a second copy of the page's rules.
+
+Tests: new `frontend/src/app/features/alerts/alerts.case-refused.spec.ts`,
+`alert-detail-drawer/alert-detail-drawer.case-error.spec.ts` and
+`frontend/e2e/alerts-case-refused.e2e.ts` (demo mode: the alert is closed by
+someone else while the drawer is open; waits for one alerts poll; no sizes
+measured). No existing test changed.
+
+---
+
+## 2026-12-02 · Unit tests: no Vitest module cache
+
+**Decision.** `ng test` reads `frontend/vitest-base.config.ts` (`angular.json`,
+`test.options.runnerConfig`), which sets `test.fsModuleCache: false`. No test
+and no setup file changed.
+
+**Reason.** Unit results flipped between runs with no code change in
+between. Vitest 5 turns on `fsModuleCache` by default and keeps it in
+`node_modules/.vitest-cache`. Its key for a module includes the file it reads
+from disk (`readFileContentToCache` in Vitest), but the Angular unit-test
+builder runs an in-memory bundle per spec with the spec's imports inlined. A
+change to an imported file leaves the spec file, and so the key, unchanged,
+and the old bundle is served. Reproduced on this branch before the fix:
+- One value in `chart-palette.ts` changed: three full runs still passed 711
+  of 711 (the mirror test in `styles.contrast.spec.ts` must fail).
+- The file restored: the next full runs failed with the changed value
+  (`expected '#06b6d5' to be '#06b6d4'`).
+- Removing `.angular/cache/.../.tsbuildinfo`, or `CI=1` (no Angular disk
+  cache), did not help; with `fsModuleCache: false` the same tree passed.
+- Test order is not the cause: eight shuffled orders (`sequence.shuffle`,
+  seeds 1 to 8) all passed.
+After the fix, two edit and restore cycles each gave 1 failure with the
+edit and 711 passed after the restore. This also fits the 2026-11-26 chart
+palette failures ("stale cache ... cause not proven"). CI installs
+`node_modules` fresh, so it never had the stale cache.
+
+**Alternatives rejected.**
+- Clearing the cache by hand: the next edit makes it stale again.
+- A custom cache key that hashes the bundle: depends on Vitest internals
+  marked experimental.
+- `isolate: true` or a fixed file order: not the cause (above).
+
+**Cost.** Modules are transformed on every run; the suite still runs in
+about 2 seconds after the build. This is an integration gap between the
+Angular builder (21.2) and Vitest 5, worth reporting upstream.
+
+Files: `frontend/vitest-base.config.ts` (new), `frontend/angular.json`.
+
+---
+
 ## 2026-12-02 · Alert owner checks: expected_owner on Take and Close, and Create Case
 
 **Decision.** Two authorization fixes from the final alerts review:
@@ -82,7 +427,8 @@ simple.
   worker.
 - The drawer does not show a message when Create Case is refused by a race
   (the button resets); the card's Create Case shows only on new alerts, as
-  before.
+  before. (Fixed, 2026-12-02: see "Create Case in the alert drawer explains
+  a refusal".)
 
 Tests: new `backend/tests/test_alerts_expected_owner.py`,
 `backend/tests/test_alert_case_owner.py` (memory and database),
@@ -355,7 +701,10 @@ stub renamed `closeAlert`), `alerts.dismissed.spec.ts` (badge text
   lists and summary count what is kept. Nothing else reads `alerts_store`
   (the WebSocket stream does not). (Updated, 2026-12-02, #85: among new and
   dismissed alerts the oldest goes first with a dismissed alert counted
-  from its close time, not its creation time (`store._untaken_age_key`).)
+  from its close time, not its creation time (`store._untaken_age_key`).
+  Updated again, 2026-12-02: at 100 taken alerts a new take is refused with
+  `409` instead of dropping one; see "The 101st take is refused, not a
+  silent drop".)
 
 **Reason.** Analysts need to know who is working on an alert, and must not
 undo each other's work; managers and admins need to reassign stuck work.
@@ -374,6 +723,8 @@ progress on a busy feed.
 - Alerts live only in memory: a server restart clears every alert,
   including those under investigation and their owners.
 - Past 100 taken alerts the oldest taken alert is dropped without notice.
+  (Fixed, 2026-12-02: the 101st take is refused with `409`; see "The
+  101st take is refused, not a silent drop".)
 - The take check and write run as one step on the event loop (no `await`
   between them), which prevents a double take only with a **single
   uvicorn worker**, the documented setup (`build.sh`, README). There is no

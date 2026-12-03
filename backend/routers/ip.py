@@ -29,6 +29,11 @@ GROQ_API_KEY      = os.environ.get("GROQ_API_KEY", "")
 # Groq retires models over time; override without a code change via GROQ_MODEL.
 GROQ_MODEL        = os.environ.get("GROQ_MODEL") or "openai/gpt-oss-20b"  # empty = default
 GROQ_TIMEOUT_SECONDS = 10.0
+# Low, so a summary run again (after a restart, for example) reads much the
+# same; the provider default (1.0) let the wording and the claims drift.
+# Not 0: gpt-oss is a reasoning model, and fully greedy decoding can repeat
+# itself. Lower randomness does not make a summary correct (docs/DECISIONS.md).
+GROQ_TEMPERATURE = 0.2
 
 # Per-IP lookup caches. Bounded: any public IP can be looked up, so an
 # unbounded cache grows without limit on a long-running server.
@@ -188,6 +193,7 @@ async def get_ip_ai_summary(
             # room in the budget for the actual answer.
             reasoning_effort="low",
             max_tokens=500,
+            temperature=GROQ_TEMPERATURE,
             # The summary is cached while events keep arriving, so it must not
             # quote counts the page will soon contradict. No braces after the
             # JSON: tests read the context between the first and last brace.

@@ -50,11 +50,28 @@ const NO_LONGER_AVAILABLE = 'This alert is no longer available; the list was rel
 
 const statusOf = (err: unknown): number | null => (err instanceof HttpErrorResponse ? err.status : null);
 
-/** A failed take or close the user can simply retry: rate limit, server
- *  error, network error (status 0) or anything unexpected. */
-function retryMessage(err: unknown, action: 'take' | 'close'): string {
+const RETRY_ACTIONS = {
+  take:  'take the alert',
+  close: 'close the alert',
+  case:  'create the case',
+} as const;
+
+/** A failed take, close or Create Case the user can simply retry: rate
+ *  limit, server error, network error (status 0) or anything unexpected. */
+function retryMessage(err: unknown, action: keyof typeof RETRY_ACTIONS): string {
   if (statusOf(err) === 429) return 'Too many requests. Wait a moment, then try again.';
-  return `Could not ${action} the alert. Try again.`;
+  return `Could not ${RETRY_ACTIONS[action]}. Try again.`;
+}
+
+/** The alert changed (403, 409) or is gone (404). */
+const isRefusal = (err: unknown): err is HttpErrorResponse =>
+  err instanceof HttpErrorResponse && [403, 404, 409].includes(err.status);
+
+/** The server's reason for a refusal, or the 404 message. */
+function refusalMessage(err: HttpErrorResponse): string {
+  if (err.status === 404) return NO_LONGER_AVAILABLE;
+  const detail: unknown = err.error?.detail;
+  return typeof detail === 'string' ? detail : 'This alert changed; the list was reloaded';
 }
 
 const createdMs = (a: ThreatAlert) => Date.parse(a.created_at) || 0;
@@ -126,6 +143,11 @@ export class Alerts implements OnInit {
   readonly sourceFilter = signal<DetectionSource | 'all'>('all');
   readonly caseMap      = signal<Record<string, string>>({});
   readonly selectedAlert  = signal<ThreatAlert | null>(null);
+  /** Why Create Case in the drawer failed; shown in the drawer. */
+  readonly drawerCaseError = signal<string | null>(null);
+  /** The drawer alert whose Create Case was refused (403, 404, 409): the
+   *  button stays hidden for it, even before the reload returns. */
+  private readonly caseRefusedFor = signal<string | null>(null);
   readonly summaryMetrics = signal<AlertSummaryMetrics | null>(null);
   readonly loading        = signal(true);
   /** Loaded separately for the Closed tab; the shared store.alerts (polling,
@@ -208,6 +230,8 @@ export class Alerts implements OnInit {
 
   /** Take or close: the same rule as the server (permissions.ts). */
   readonly canChange = (alert: ThreatAlert) => canChangeAlert(this.auth.currentUser(), alert).allowed;
+  /** Create Case in the drawer: the same rule, unless just refused. */
+  readonly canCreateCase = (alert: ThreatAlert) => this.canChange(alert) && this.caseRefusedFor() !== alert.id;
   readonly ownedByMe = (alert: ThreatAlert) => (alert.owner ?? null) !== null && alert.owner === this.me();
   /** "{type}" or "{type} from {ip}", for the action buttons' labels. */
   readonly alertLabel = (alert: ThreatAlert) => alert.type + (alert.ip ? ` from ${alert.ip}` : '');
@@ -280,13 +304,22 @@ export class Alerts implements OnInit {
     tablist?.querySelector<HTMLElement>(`#alerts-tab-${tab}`)?.focus();
   }
 
-  private loadClosed() {
+  private loadClosed(refreshSelected = false) {
     this.store.fetchAlerts({ includeDismissed: true })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(alerts => {
-        this.dismissedAlerts.set(alerts.filter(a => a.status === 'dismissed'));
+        const closed = alerts.filter(a => a.status === 'dismissed');
+        this.dismissedAlerts.set(closed);
         this.closedLoaded.set(true);
+        if (refreshSelected) this.refreshSelected(closed);
       });
+  }
+
+  /** The drawer shows the reloaded copy of its alert, when the list has it. */
+  private refreshSelected(list: ThreatAlert[]) {
+    const id = this.selectedAlert()?.id;
+    const fresh = id ? list.find(a => a.id === id) : undefined;
+    if (fresh) this.selectedAlert.set(fresh);
   }
 
   /** Keeps the Closed count current without a request on every poll:
@@ -309,10 +342,28 @@ export class Alerts implements OnInit {
 
   selectAlert(alert: ThreatAlert) {
     this.selectedAlert.set(alert);
+    this.drawerCaseError.set(null);
+    this.caseRefusedFor.set(null);
   }
 
   closeDrawer() {
     this.selectedAlert.set(null);
+    this.drawerCaseError.set(null);
+    this.caseRefusedFor.set(null);
+  }
+
+  /** Create Case in the drawer failed. Refused (someone took or closed the
+   *  alert meanwhile, 403 or 409) or gone (404): the reason, the button
+   *  hidden, and the lists reloaded, as for Take and Close. Otherwise
+   *  (429, 5xx, network) a message to try again. */
+  onCaseFailed(err: unknown) {
+    if (isRefusal(err)) {
+      this.caseRefusedFor.set(this.selectedAlert()?.id ?? null);
+      this.drawerCaseError.set(refusalMessage(err));
+      this.reloadAfterRefusal(err.status);
+      return;
+    }
+    this.drawerCaseError.set(retryMessage(err, 'case'));
   }
 
   onCaseCreated(alertId: string, incidentId: string) {
@@ -418,16 +469,22 @@ export class Alerts implements OnInit {
    *  list, so the card shows the real state, and on a 409 the Closed tab
    *  too. False for any other error. */
   private onRefused(err: unknown): boolean {
-    if (!(err instanceof HttpErrorResponse) || ![403, 404, 409].includes(err.status)) return false;
-    const detail: unknown = err.error?.detail;
-    this.actionError.set(err.status === 404
-      ? NO_LONGER_AVAILABLE
-      : typeof detail === 'string' ? detail : 'This alert changed; the list was reloaded');
+    if (!isRefusal(err)) return false;
+    this.actionError.set(refusalMessage(err));
+    this.reloadAfterRefusal(err.status);
+    return true;
+  }
+
+  /** Reloads the active list, and on a 409 the Closed tab; the drawer gets
+   *  the reloaded copy of its alert. */
+  private reloadAfterRefusal(status: number) {
     this.store.fetchAlerts()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(alerts => this.store.alerts.set(alerts));
-    if (err.status === 409) this.loadClosed();
-    return true;
+      .subscribe(alerts => {
+        this.store.alerts.set(alerts);
+        this.refreshSelected(alerts);
+      });
+    if (status === 409) this.loadClosed(true);
   }
 
   createCase(id: string, event: Event) {

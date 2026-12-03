@@ -135,11 +135,26 @@ def test_demo_mode_refuses_the_write(alerts, monkeypatch, body):
     assert store._find_alert(a["id"]) == before
 
 
-def test_taking_past_the_cap_evicts_the_oldest_taken_alert(alerts, monkeypatch):
-    monkeypatch.setattr(store, "MAX_TAKEN_ALERTS", 2)
-    oldest, middle, newest = _alert(), _alert(), _alert()
-    for a in (oldest, middle, newest):
-        assert _patch("alice", a, TAKE).status_code == 200
-    assert store._find_alert(oldest["id"]) is None
-    assert store._find_alert(middle["id"]) is middle
-    assert store._find_alert(newest["id"]) is newest
+def test_the_101st_take_is_refused_and_a_takeover_still_works(alerts):
+    """At the taken cap a new take gets 409 with a clear message and nothing
+    is evicted (it used to drop the oldest taken alert silently); a manager
+    taking over an already taken alert does not add one, so it still works."""
+    from authz import INVESTIGATION_FULL
+    client = _client("alice")
+    taken = [_alert() for _ in range(store.MAX_TAKEN_ALERTS)]
+    for a in taken:
+        assert client.patch(f"/api/alerts/{a['id']}", json=TAKE).status_code == 200
+    extra = _alert()
+
+    r = _patch("alice", extra, TAKE)
+    assert r.status_code == 409
+    assert r.json() == {"detail": INVESTIGATION_FULL}
+    assert INVESTIGATION_FULL == "100 alerts are under investigation; close some before taking more"
+    assert extra["status"] == "new" and extra.get("owner") is None
+    assert all(store._find_alert(a["id"]) is a and a["owner"] == "alice" for a in taken)   # nothing evicted
+
+    r = _patch("mira", taken[0], TAKE)
+    assert r.status_code == 200
+    assert r.json()["owner"] == "mira"
+    assert sum(1 for a in alerts if a["status"] == "acknowledged") == store.MAX_TAKEN_ALERTS
+    assert all(store._find_alert(a["id"]) is a for a in taken)

@@ -1,7 +1,9 @@
 """The shared RBAC permission matrix (testing/permission-matrix.json), run
 against the real API for every role: allow -> 2xx, deny -> 403 and nothing
 changed, conflict -> 409 and nothing changed. A case's optional
-`alert_status` sets the alert's status first (dismissed: closed). Runs twice: in-memory storage and a real database, so the two
+`alert_status` sets the alert's status first (dismissed: closed); an
+optional `taken_alerts` takes that many alerts in all first (the taken cap).
+Runs twice: in-memory storage and a real database, so the two
 storage paths cannot drift apart.
 
 The frontend runs the same file through its client-side permission check
@@ -118,6 +120,10 @@ def test_permission_matrix(case, storage):
     names = {**people, **_fixtures(owner)}
     if case.get("alert_status"):
         store._find_alert(names["alert"])["status"] = case["alert_status"]
+    # taken_alerts: taken in all, the fixture alert included when it is taken.
+    for _ in range(case.get("taken_alerts", 0) - (1 if owner else 0)):
+        store._create_alert("test", "SQLi", "high", "9.9.9.9", "taken").update(
+            status="acknowledged", owner=people["third"])
     client = session_client(people["self"], case["role"])
     before = _state()
 

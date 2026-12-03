@@ -79,12 +79,18 @@ describe('permission matrix (shared with the backend)', () => {
       // The alert: new when there is no owner, else taken by the owner (as in
       // the backend fixture); a case's alert_status (dismissed) overrides it.
       const alertStatus = ('alert_status' in c ? c.alert_status : undefined) ?? (owner ? 'acknowledged' : 'new');
-      sim.overlay('/api/alerts', [{
-        id: 'ALT-1', source: 'rule', detection_source: 'sigma_rule', type: 'SQLi', severity: 'high', ip: '9.9.9.9',
+      const matrixAlert = (id: string, status: string, by: string | null) => ({
+        id, source: 'rule', detection_source: 'sigma_rule', type: 'SQLi', severity: 'high', ip: '9.9.9.9',
         country: 'x', country_code: 'XX', affected_asset: 'x', mitre_technique: 'T1190', confidence_score: 50,
-        risk_score: 50, message: 'matrix alert', status: alertStatus, created_at: 'x',
-        acknowledged_at: null, owner, event_timeline: [],
-      } as ThreatAlert]);
+        risk_score: 50, message: 'matrix alert', status, created_at: 'x',
+        acknowledged_at: null, owner: by, event_timeline: [],
+      } as ThreatAlert);
+      // taken_alerts: taken in all, the fixture alert included when it is taken.
+      const fillers = (('taken_alerts' in c ? c.taken_alerts : undefined) ?? 0) - (owner ? 1 : 0);
+      sim.overlay('/api/alerts', [
+        matrixAlert('ALT-1', alertStatus, owner),
+        ...Array.from({ length: Math.max(0, fillers) }, (_, i) => matrixAlert(`ALT-T${i}`, 'acknowledged', people.third)),
+      ]);
       const names = {
         self: people.self.username, other: people.other, third: people.third, self_password: 'unused-client-side',
         incident: 'INC-M001', alert: 'ALT-1', rule: 'r1', hunt: 'h1', ip: '8.8.8.8',
