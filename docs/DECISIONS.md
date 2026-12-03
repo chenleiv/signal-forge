@@ -16,6 +16,49 @@ to anything listed here.
 
 ---
 
+## 2026-12-03 · Rate limits count per route, not per URL
+
+**Decision.** The shared slowapi `Limiter` in `backend/rate_limit.py` uses
+`key_style="endpoint"`: the counter's scope is the route function
+(`routers.alerts.patch_alert`), not the concrete path, so every id of a
+route shares one bucket per client IP. This closes R1 in
+`docs/SECURITY-REPORT.md` and the first "Found, not changed" item of
+"Failed Take and Close checked against a real server" (2026-12-02).
+Limits run only inside a matched route with `@limiter.limit` (no
+`SlowAPIMiddleware`, no default or application limits), so a `404` path
+creates no counter, and a matched route creates one per client IP however
+many ids are used. `KeyedLimit` quotas and the WebSocket cap were already
+keyed by user, user and IP, or IP, never by path. `POST` and `DELETE` on
+`/api/ip/{ip}/block` (both 20/minute) are separate functions and so now
+separate buckets; under `"url"` they shared one per address.
+
+**Reason.** Under `"url"`, `WRITE_LIMIT` on `PATCH /api/alerts/{id}` was 30
+a minute per alert, so a script could write without limit by changing the
+id, and the same held for every limited route with a path parameter.
+
+**Alternatives rejected.**
+- The route template string (`/api/alerts/{alert_id}`) as the scope:
+  slowapi's callable `scope` reads `request.endpoint`, which Starlette
+  requests do not have, and building the key ourselves means patching a
+  private slowapi method. The function name identifies the route as well;
+  a test checks that every limited function serves exactly one route.
+- `SlowAPIMiddleware` with route matching: it adds a layer for no gain,
+  since every limit is already a decorator.
+
+Trade-off: an analyst opening many IP drawers now shares one budget per
+lookup route (for example 10 AI summaries a minute across all addresses,
+30 histories), as the README table always described.
+
+Tests: new `backend/tests/test_rate_limit_route_key.py`; three of its five
+tests fail against the previous `Limiter(key_func=client_ip)`. One existing
+test changed, approved by the owner as relying on per-URL buckets:
+`test_the_101st_take_is_refused_and_a_takeover_still_works` in
+`test_alerts_take_owner.py` takes 100 alerts in a row, so it now switches
+the limiter off (`limiter.enabled = False`) for that test only; no
+assertion changed.
+
+---
+
 ## 2026-12-02 · The 101st take is refused, not a silent drop
 
 **Decision.** Owner decision, option A. With `store.MAX_TAKEN_ALERTS` (100)
@@ -259,7 +302,7 @@ observed one.
   limited route with a path parameter (incidents, rules, users, IP
   lookups; the per-user `KeyedLimit` quotas are not affected). The comment
   in `rate_limit.py` ("cap scripted floods of writes") assumes a per-route
-  count.
+  count. Fixed 2026-12-03 ("Rate limits count per route, not per URL").
 - **An unhandled `500` has no security headers.** It is answered by
   Starlette's outermost error middleware, outside
   `SecurityHeadersMiddleware`: a `404` from the same route carries
