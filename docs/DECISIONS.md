@@ -16,6 +16,87 @@ to anything listed here.
 
 ---
 
+## 2026-12-03 · Unhandled 500s carry the security headers
+
+**Decision.** `SecurityHeadersMiddleware` (`backend/security_headers.py`)
+wraps the rest of the app in `try/except Exception`. When an unhandled
+error arrives and no response has started, it sends a `500` with the same
+plain-text body Starlette uses ("Internal Server Error",
+`INTERNAL_ERROR_BODY`) through its own header-adding `send`, then re-raises.
+Starlette's `ServerErrorMiddleware` sees a started response, sends nothing
+more and re-raises, so uvicorn still logs the traceback. When the response
+had already started (an error in a streamed body), the headers already went
+out with it, and the error is only re-raised. This closes H1 in
+`docs/SECURITY-REPORT.md` and the second "Found, not changed" item of
+"Failed Take and Close checked against a real server" (2026-12-02).
+
+**Reason.** Starlette builds its middleware stack as
+`ServerErrorMiddleware`, then user middleware, then `ExceptionMiddleware`,
+so the `500` for an unhandled error came from a layer outside
+`SecurityHeadersMiddleware` and had no CSP, `no-store`, `nosniff`, framing
+or HSTS headers, unlike every other response.
+
+**Alternatives rejected.**
+- `app.add_exception_handler(Exception, ...)`: Starlette installs that
+  handler in `ServerErrorMiddleware`, the same outer layer, so its response
+  would still skip the headers.
+- Overriding `build_middleware_stack` to move the error layer inside: it
+  changes framework internals for one response.
+- A JSON body: the frontend and `test_alert_write_failures.py` read the
+  recorded plain-text answer; the body stays exactly as it was.
+
+Not changed: the `500` still has no CORS headers, because `CORSMiddleware`
+sits inside this layer. Production is same-origin, so no browser needs them.
+
+Tests: new `backend/tests/test_unhandled_error_headers.py`; four of its six
+tests fail against the previous middleware (the other two check that the
+error is still raised). No existing test changed.
+
+---
+
+## 2026-12-03 · Rate limits count per route, not per URL
+
+**Decision.** The shared slowapi `Limiter` in `backend/rate_limit.py` uses
+`key_style="endpoint"`: the counter's scope is the route function
+(`routers.alerts.patch_alert`), not the concrete path, so every id of a
+route shares one bucket per client IP. This closes R1 in
+`docs/SECURITY-REPORT.md` and the first "Found, not changed" item of
+"Failed Take and Close checked against a real server" (2026-12-02).
+Limits run only inside a matched route with `@limiter.limit` (no
+`SlowAPIMiddleware`, no default or application limits), so a `404` path
+creates no counter, and a matched route creates one per client IP however
+many ids are used. `KeyedLimit` quotas and the WebSocket cap were already
+keyed by user, user and IP, or IP, never by path. `POST` and `DELETE` on
+`/api/ip/{ip}/block` (both 20/minute) are separate functions and so now
+separate buckets; under `"url"` they shared one per address.
+
+**Reason.** Under `"url"`, `WRITE_LIMIT` on `PATCH /api/alerts/{id}` was 30
+a minute per alert, so a script could write without limit by changing the
+id, and the same held for every limited route with a path parameter.
+
+**Alternatives rejected.**
+- The route template string (`/api/alerts/{alert_id}`) as the scope:
+  slowapi's callable `scope` reads `request.endpoint`, which Starlette
+  requests do not have, and building the key ourselves means patching a
+  private slowapi method. The function name identifies the route as well;
+  a test checks that every limited function serves exactly one route.
+- `SlowAPIMiddleware` with route matching: it adds a layer for no gain,
+  since every limit is already a decorator.
+
+Trade-off: an analyst opening many IP drawers now shares one budget per
+lookup route (for example 10 AI summaries a minute across all addresses,
+30 histories), as the README table always described.
+
+Tests: new `backend/tests/test_rate_limit_route_key.py`; three of its five
+tests fail against the previous `Limiter(key_func=client_ip)`. One existing
+test changed, approved by the owner as relying on per-URL buckets:
+`test_the_101st_take_is_refused_and_a_takeover_still_works` in
+`test_alerts_take_owner.py` takes 100 alerts in a row, so it now switches
+the limiter off (`limiter.enabled = False`) for that test only; no
+assertion changed.
+
+---
+
 ## 2026-12-02 · The 101st take is refused, not a silent drop
 
 **Decision.** Owner decision, option A. With `store.MAX_TAKEN_ALERTS` (100)
@@ -259,13 +340,14 @@ observed one.
   limited route with a path parameter (incidents, rules, users, IP
   lookups; the per-user `KeyedLimit` quotas are not affected). The comment
   in `rate_limit.py` ("cap scripted floods of writes") assumes a per-route
-  count.
+  count. Fixed 2026-12-03 ("Rate limits count per route, not per URL").
 - **An unhandled `500` has no security headers.** It is answered by
   Starlette's outermost error middleware, outside
   `SecurityHeadersMiddleware`: a `404` from the same route carries
   `Cache-Control`, CSP, `X-Content-Type-Options` and the rest, the `500`
   only `content-type` and `content-length`. The body is the fixed text
-  "Internal Server Error".
+  "Internal Server Error". Fixed 2026-12-03 ("Unhandled 500s carry the
+  security headers").
 
 **Reason.** The UI's handling of these codes was only proven against
 stubbed responses, which could differ from the real ones (for example, the

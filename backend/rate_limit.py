@@ -111,7 +111,13 @@ def client_ip(request: HTTPConnection) -> str:
 
 # Shared by main.py and the routers (a limiter defined in main.py cannot be
 # imported by routers without a circular import).
-limiter = Limiter(key_func=client_ip)
+#
+# key_style="endpoint": a limit counts per route function ("module.name"),
+# so every id in a path shares one bucket. slowapi's default ("url") counted
+# each concrete path separately, and changing the id in the path reset the
+# limit (docs/DECISIONS.md). Limits run only inside a matched, decorated
+# route, so unknown paths never create a counter.
+limiter = Limiter(key_func=client_ip, key_style="endpoint")
 
 # Per-IP limits for state-changing routes. Far above what a person clicking
 # in the UI sends; they cap scripted floods of writes.

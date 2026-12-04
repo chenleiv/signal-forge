@@ -496,6 +496,8 @@ check, so the two cannot silently diverge.
   10 seconds with no retries.
 - `/health` and the SPA files have no limit. Unauthenticated requests are refused (`401`) before the
   read limits count them.
+- "Per route" means per route template: every id in the path shares one bucket (`/api/alerts/1` and
+  `/api/alerts/2` count together), and an unknown path creates no counter.
 
 - **Client IP** is the `X-Forwarded-For` entry at position `-hops` (counted from the right). Leftmost entries are
   client-controlled and never used, so a spoofed header cannot rotate the key.

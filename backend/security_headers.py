@@ -1,6 +1,7 @@
 """Security headers on every HTTP response: API, SPA, static files and error
 responses (401, 403, 404, 413, 429), since this runs outside every other
-middleware and exception handler.
+user middleware and exception handler. An unhandled error (500) is answered
+here too, because Starlette's own 500 comes from a layer outside this one.
 
 The SPA gets a Content-Security-Policy that allows no inline scripts. Its
 external origins are exactly what the frontend uses: Google Fonts
@@ -11,7 +12,11 @@ runtime. JSON routes get a policy that allows nothing at all.
 from __future__ import annotations
 
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+# Starlette's own body for an unhandled error: nothing about the error itself.
+INTERNAL_ERROR_BODY = "Internal Server Error"
 
 SPA_CSP = "; ".join([
     "default-src 'self'",
@@ -72,8 +77,12 @@ class SecurityHeadersMiddleware:
         docs = path in self.docs_paths
         https = is_https(scope)
 
+        started = False
+
         async def send_with_headers(message: Message) -> None:
+            nonlocal started
             if message["type"] == "http.response.start":
+                started = True
                 headers = MutableHeaders(scope=message)
                 for name, value in COMMON_HEADERS.items():
                     headers[name] = value
@@ -86,4 +95,14 @@ class SecurityHeadersMiddleware:
                     headers["Strict-Transport-Security"] = HSTS
             await send(message)
 
-        await self.app(scope, receive, send_with_headers)
+        try:
+            await self.app(scope, receive, send_with_headers)
+        except Exception:
+            # Starlette's ServerErrorMiddleware sits outside every user
+            # middleware, so its 500 would skip these headers. Answer here
+            # with the same fixed body, then re-raise: the error is still
+            # logged, and ServerErrorMiddleware sees a started response and
+            # sends nothing more.
+            if not started:
+                await PlainTextResponse(INTERNAL_ERROR_BODY, status_code=500)(scope, receive, send_with_headers)
+            raise

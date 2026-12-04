@@ -135,11 +135,15 @@ def test_demo_mode_refuses_the_write(alerts, monkeypatch, body):
     assert store._find_alert(a["id"]) == before
 
 
-def test_the_101st_take_is_refused_and_a_takeover_still_works(alerts):
+def test_the_101st_take_is_refused_and_a_takeover_still_works(alerts, monkeypatch):
     """At the taken cap a new take gets 409 with a clear message and nothing
     is evicted (it used to drop the oldest taken alert silently); a manager
     taking over an already taken alert does not add one, so it still works."""
     from authz import INVESTIGATION_FULL
+    from rate_limit import limiter
+    # 100 takes in a row exceed WRITE_LIMIT, which counts per route (every
+    # alert id shares one bucket). This test is about the taken cap only.
+    monkeypatch.setattr(limiter, "enabled", False)
     client = _client("alice")
     taken = [_alert() for _ in range(store.MAX_TAKEN_ALERTS)]
     for a in taken:
