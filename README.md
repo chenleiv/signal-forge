@@ -318,11 +318,10 @@ table, so a restart on a host with an ephemeral disk (Render) does not spend the
 |-------|---------|
 | `live` | A list fetched within the last day |
 | `cached` | An older stored list, because the refresh failed (`reason`: `quota`, `error`) or there is no `ABUSEIPDB_API_KEY` (`reason`: `no_key`) |
-| `sample` | Only when `refresh_threat_ips` is called with `allow_sample` and has no stored list: the bundled `threat_ips_sample.json`. Startup no longer does this (demo mode uses `simulated`); the sample is kept until a follow-up removes it |
-| `unavailable` | Nothing to stream (outside demo mode, sample data is never used) |
+| `unavailable` | No fresh or stored list: nothing to stream |
 | `simulated` | Demo mode: the simulated pool, no banner (the DEMO banner and the "Simulated" tags explain it) |
 
-While the feed is not `live` the backend retries: at the quota reset when a 429 carries `Retry-After` (clamped to 5 minutes - 24 hours), daily when there is no `ABUSEIPDB_API_KEY`, otherwise hourly. The UI shows a banner for `sample` and `unavailable`.
+While the feed is not `live` the backend retries: at the quota reset when a 429 carries `Retry-After` (clamped to 5 minutes - 24 hours), daily when there is no `ABUSEIPDB_API_KEY`, otherwise hourly. The UI shows a banner for `unavailable`.
 Stored lists are validated before use: public IPs with an integer score 0-100, at most 1000 entries.
 
 The frontend uses a central `ThreatStoreService` (Angular signals) as the single source of truth for HTTP calls and cached state. WebSocket events are pushed into the store, and components react to signal changes. The current user (from `/auth/me`) lives in `AuthService`; the UI hides or disables actions the user is not allowed to take, using the same permission rules as the server.

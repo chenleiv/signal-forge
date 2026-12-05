@@ -123,7 +123,7 @@ commit. "Verified by" names tests at `33127fc`.
 
 | ID | Area | Severity (reason) | What was wrong | Fix | Fixed in | Verified by |
 |---|---|---|---|---|---|---|
-| D1 | Demo data | **Medium.** Real third-party hosts were shown as the source of attacks they never made, and any visitor could spend the owner's API quotas on any address. | The demo streamed real addresses (the AbuseIPDB blacklist or a bundled Censys scanner sample) beside generated attacks, and accepted lookups of any public address. | Demo mode uses only the simulated pool; lookups outside it get `404` before any outbound call; stored incidents with other source IPs are hidden, not deleted. | #68 (`f5f41cb`) | `test_demo_simulated_ips.py` (startup with every outbound call recorded; 404 on 4 outside addresses on each of 6 lookup routes), `e2e/simulated-ips.e2e.ts` |
+| D1 | Demo data | **Medium.** Real third-party hosts were shown as the source of attacks they never made, and any visitor could spend the owner's API quotas on any address. | The demo streamed real addresses (the AbuseIPDB blacklist or a bundled Censys scanner sample) beside generated attacks, and accepted lookups of any public address. | Demo mode uses only the simulated pool; lookups outside it get `404` before any outbound call; stored incidents with other source IPs are hidden, not deleted. The unused Censys sample file and the `sample` feed state were removed in a follow-up (DECISIONS 2026-12-05). | #68 (`f5f41cb`) | `test_demo_simulated_ips.py` (startup with every outbound call recorded; 404 on 4 outside addresses on each of 6 lookup routes), `e2e/simulated-ips.e2e.ts` |
 | W1 | WebSocket | **Low.** The ticket lives 5 minutes and the logs are readable only by the owner and the host, but it was a session credential written to logs. | The ticket was in the query string, so uvicorn and proxy access logs recorded it on every connect (CWE-598, the owner's classification). | The ticket is sent as the first message; a `?ticket=` in the URL is ignored; nothing in that path is logged. | #36 (`74dd49a`) | `test_ws_first_message.py`, `e2e/ws-ticket.e2e.ts` |
 | W2 | WebSocket | **Low.** Only simulated read-only events leaked, and only to a holder of a once-valid session. | An open stream kept receiving events after logout, user deletion, role change or password reset. | Session checks at the handshake, before every message and every 2 s while idle; close code 4001. | `83ac9f2`, `d83dec1` | `test_ws_revocation.py` |
 | W3 | WebSocket | **Low.** Same data as W2; it needed a session that had once been valid. | A stream outlived its 8-hour session. | The ticket carries the session expiry (`sexp`); the stream closes with 4001 when it passes; a ticket without a usable expiry is refused. | #37 (`b999697`) | `test_ws_session_expiry.py`, `e2e/ws-session-expiry.e2e.ts` |
@@ -264,9 +264,6 @@ GET):
 - **`constants.GEO_DATA` still lists 12 real addresses**, used only as a
   geolocation fallback outside demo mode. The demo never streams them, and
   lookups of them are refused in demo mode.
-- **The Censys sample (`backend/threat_ips_sample.json`) is still in the
-  repository** with real scanner addresses. It is no longer loaded at startup
-  and cannot be reached in demo mode. Its removal is a recorded follow-up.
 - **Free text in stored incidents** (titles, notes) is not scanned for
   addresses. In demo mode an incident is shown only when its source IP is a
   pool address.

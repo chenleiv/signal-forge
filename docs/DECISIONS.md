@@ -16,6 +16,41 @@ to anything listed here.
 
 ---
 
+## 2026-12-05 · Remove the bundled Censys sample
+
+**Decision.** The follow-up recorded in the 2026-11-26 entry. Removed:
+`backend/threat_ips_sample.json` (real Censys scanner addresses),
+`simulation._SAMPLE_FILE`, `_load_sample`, the `allow_sample` parameter of
+`refresh_threat_ips` and `_use_fallback`, the `sample` feed state on the
+server and in `threat-feed.service.ts`, and its three banner texts. The demo
+backfill now runs only on the `simulated` state. `refresh_threat_ips` and the
+live AbuseIPDB feed (file cache, database snapshot, retry timing) are
+unchanged; with no fresh or stored list the feed is `unavailable`, as it
+already was outside demo mode. Earlier entries that mention the sample are
+kept as history.
+
+**Reason.** Demo mode streams only the simulated pool, so nothing read the
+sample since 2026-11-26, and it was the last file of real third-party
+addresses presented as attackers. Dead code that could stream them again if
+someone passed `allow_sample=True`.
+
+**Alternatives rejected.**
+- Removing `refresh_threat_ips` too: it is the only live feed for
+  `DEMO_MODE=false` (owner decision, option A).
+- Rewriting git history to drop the addresses from old commits: not done
+  (owner decision); they stay in history only.
+
+Tests changed with the owner's approval, all on the removed path:
+`test_threat_feed.py` (sample cases now expect `unavailable`; the sample
+address check is replaced by a check that the sample is gone),
+`test_feed_snapshot.py` (an unusable snapshot now gives `unavailable`),
+`test_demo_seed.py` (uses `SIMULATED_IPS` and the `simulated` state),
+`test_demo_simulated_ips.py` (no `allow_sample` argument),
+`threat-feed.service.spec.ts` and `e2e/layout.e2e.ts` (`unavailable` with
+reason `quota`).
+
+---
+
 ## 2026-12-05 · Dependency updates and the remaining npm findings
 
 **Decision.**
