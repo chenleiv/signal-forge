@@ -16,6 +16,80 @@ to anything listed here.
 
 ---
 
+## 2026-12-05 · Dependency updates and the remaining npm findings
+
+**Decision.**
+- `httpx` 0.28.1 to 0.29.0 in `backend/requirements.txt` and
+  `requirements-dev.txt`, the same change as Dependabot PR #78, folded into
+  the `dependency-updates` branch (owner decision; the Dependabot PR closes
+  once master has it). Runtime package, also used by `groq` 1.7.0. The
+  release raises the minimum Python to 3.10 and makes `FunctionAuth`
+  public. The app uses `AsyncClient`, `get`, `Request`, `Response`,
+  `MockTransport`, `HTTPStatusError`, `HTTPError` and `ConnectError`, none of
+  which changed.
+- `vitest` 5.1.1 to 5.1.2, the same change as Dependabot PR #77 (dev only,
+  patch, bug fixes), folded in the same way.
+- `npm update cross-spawn minimatch --package-lock-only`: `cross-spawn`
+  7.0.6 to 7.1.2 (critical GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
+  GHSA-w3gc-668g-rf8f; Windows only, so not reached on macOS or the Linux
+  runner) and the three `minimatch` copies under `eslint`,
+  `@eslint/config-array` and `@typescript-eslint/typescript-estree` 11.0.9
+  to 11.0.10. Lock only, inside the ranges their parents allow.
+- `vitest` 5 stays, although `@angular/build` 21 (every 21.x up to 21.2.32)
+  declares the optional peer `vitest ^4.0.8`. Unit tests pass on it (see the
+  2026-12-02 entry for the one known interaction, the module cache). The
+  cost: `npm audit fix` and any full re-resolve stop with ERESOLVE, so
+  in-range fixes are applied by name with `npm update <package>
+  --package-lock-only`.
+- Accepted and open, documented in `docs/SECURITY-REPORT.md` section 6:
+  `tar` 7.5.22 (high) and 13 moderate findings (`minimatch` 10.2.6, `glob`
+  13.0.7 and the packages that depend on them up to `@angular/cli` and
+  `angular-eslint`). They come through `pacote` 21.5.1, which
+  `@angular/cli` 21.2.31 and 21.2.32 pin, and `node-gyp`; every `tar` 7.x is
+  affected and the parents require `^7`. They run only in `ng add` and
+  `ng update`, never in the browser bundle or in `npm ci`, build, test,
+  lint or serve. The fix is `@angular/cli` 22, a separate Angular 22
+  project.
+
+**Reason.** The audit on 2026-12-05 reported 15 findings (13 moderate, 1
+high, 1 critical), not the 19 moderate recorded on 2026-11-23: the advisory
+database changed. `npm audit --omit=dev` reported 0 before and after. The
+in-range updates cost one lock change each; the rest has no fix inside
+Angular 21.
+
+**Alternatives rejected.**
+- Merging the two Dependabot PRs separately and rebasing: owner chose one
+  branch.
+- npm `overrides` forcing `tar` 8, `minimatch` 11 and `glob` 14 under
+  `@angular/cli`: majors inside a tool nobody tested them with, and no test
+  runs `ng add` or `ng update`.
+- `npm audit fix --force`: installs `@angular/cli` 22, a major bump.
+- `npm audit fix --legacy-peer-deps`: can write a lock with broken peers
+  (as in the 2026-11-23 entry).
+- Going back to `vitest` 4.1.x to get inside the peer range: undoes #57 and
+  #77 for a tool that works.
+
+**Not verified.** httpx 0.29 against the live AbuseIPDB, ipinfo and Groq
+APIs (the tests mock them); the lock recompile on Linux (CI `python-lock`);
+that the GitHub runner reports the same audit results; that `ng add` and
+`ng update` are the only paths into `pacote`'s `tar` (from the dependency
+tree, not from tracing a run).
+
+Tests: no test changed. Backend: `ruff check .` clean, `pytest` 1550
+passed, 12 skipped (with `tests/test_env_example.py`); all three locks
+recompile byte for byte on macOS; `pip-audit` clean on the runtime, dev and
+tools locks. Frontend from a clean `npm ci`: lint clean, 776 unit tests
+passed, production build, `check-og-tags.mjs` and `check-icons.mjs` OK,
+`npm audit --omit=dev --audit-level=high` 0, full `npm audit` 14 (13
+moderate, 1 high). `npm run e2e`: phone 83, desktop 68, tablet 73 passed,
+none failed.
+
+Files: `backend/requirements.txt`, `backend/requirements-dev.txt`,
+`frontend/package.json`, `frontend/package-lock.json`,
+`docs/SECURITY-REPORT.md`, `docs/DECISIONS.md`.
+
+---
+
 ## 2026-12-03 · Unhandled 500s carry the security headers
 
 **Decision.** `SecurityHeadersMiddleware` (`backend/security_headers.py`)
