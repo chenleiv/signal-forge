@@ -1,5 +1,5 @@
 """Demo backfill: a fresh demo process records the last minutes of simulated
-sample events at startup, so the stats charts are not empty. It must never
+events at startup, so the stats charts are not empty. It must never
 run on live or cached threat data, or outside demo mode, and must never raise
 alerts."""
 from collections import defaultdict, deque
@@ -15,9 +15,9 @@ import simulation as m
 import store
 from simulated_pool import SIMULATED_IPS
 
-# The bundled sample: spread over its IPs, the backfill stays far below the
+# The simulated pool: spread over its IPs, the backfill stays far below the
 # per-IP store cap (200), so no backfilled event is evicted.
-SAMPLE = m._load_sample()
+POOL = dict(SIMULATED_IPS)
 
 
 @pytest.fixture(autouse=True)
@@ -28,19 +28,19 @@ def _isolated_state(monkeypatch):
     monkeypatch.setattr(store, "alerts_store", deque(maxlen=100))
     monkeypatch.setattr(store, "_current_minute", "")
     monkeypatch.setattr(store, "_current_bucket_count", 0)
-    monkeypatch.setattr(m, "THREAT_IPS", dict(SAMPLE))
-    monkeypatch.setattr(m, "FEED_STATUS", {"state": "sample", "reason": "no_key"})
+    monkeypatch.setattr(m, "THREAT_IPS", dict(POOL))
+    monkeypatch.setattr(m, "FEED_STATUS", {"state": "simulated", "reason": None})
 
 
 def _event_count() -> int:
     return sum(len(events) for events in store.ip_store.values())
 
 
-def test_backfill_runs_in_demo_mode_on_sample_data():
+def test_backfill_runs_in_demo_mode_on_the_simulated_pool():
     count = m.backfill_demo_events(True)
     assert count == m.MAX_BACKFILL_EVENTS
     assert _event_count() == count
-    assert set(store.ip_store) <= set(SAMPLE)
+    assert set(store.ip_store) <= set(POOL)
 
 
 def test_backfill_total_is_bounded():
@@ -72,7 +72,7 @@ def test_backfill_timestamps_and_buckets_cover_the_past_window():
     {"state": "cached", "reason": "quota"},
     {"state": "unavailable", "reason": "no_key"},
 ])
-def test_backfill_never_runs_on_non_sample_feeds(monkeypatch, status):
+def test_backfill_never_runs_on_non_simulated_feeds(monkeypatch, status):
     monkeypatch.setattr(m, "FEED_STATUS", status)
     assert m.backfill_demo_events(True) == 0
     assert _event_count() == 0
@@ -96,14 +96,14 @@ def test_backfill_evaluates_no_rules_and_creates_no_alerts(monkeypatch):
 
 # ── Startup ───────────────────────────────────────────────────
 
-async def _sample_refresh(**_) -> None:
-    m.THREAT_IPS = dict(SAMPLE)
-    m.FEED_STATUS.update(state="sample", reason="no_key")
+async def _pool_refresh(**_) -> None:
+    m.THREAT_IPS = dict(POOL)
+    m.FEED_STATUS.update(state="simulated", reason=None)
 
 
 def test_demo_startup_fills_stats_without_alerts(monkeypatch):
     monkeypatch.setattr(main, "DEMO_MODE", True)
-    monkeypatch.setattr(main, "refresh_threat_ips", _sample_refresh)
+    monkeypatch.setattr(main, "refresh_threat_ips", _pool_refresh)
 
     with TestClient(main.app):
         assert len(store.alerts_store) == 0
@@ -117,7 +117,7 @@ def test_demo_startup_fills_stats_without_alerts(monkeypatch):
 
 def test_non_demo_startup_backfills_nothing(monkeypatch):
     monkeypatch.setattr(main, "DEMO_MODE", False)
-    monkeypatch.setattr(main, "refresh_threat_ips", _sample_refresh)
+    monkeypatch.setattr(main, "refresh_threat_ips", _pool_refresh)
 
     with TestClient(main.app):
         stats = session_client("alice", "analyst").get("/api/stats").json()

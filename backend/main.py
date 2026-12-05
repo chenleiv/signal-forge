@@ -149,7 +149,7 @@ async def lifespan(app: FastAPI):
         # or ipinfo call is made (docs/DECISIONS.md).
         use_simulated_feed()
     else:
-        await refresh_threat_ips(allow_sample=False, session_factory=AsyncSessionLocal if USE_DB else None)
+        await refresh_threat_ips(session_factory=AsyncSessionLocal if USE_DB else None)
     backfill_demo_events(DEMO_MODE)
 
     async def _prefetch_ipinfo():
@@ -166,7 +166,7 @@ async def lifespan(app: FastAPI):
             return  # the simulated pool never changes
         while True:
             await asyncio.sleep(next_refresh_in())
-            await refresh_threat_ips(allow_sample=False, session_factory=AsyncSessionLocal if USE_DB else None)
+            await refresh_threat_ips(session_factory=AsyncSessionLocal if USE_DB else None)
 
     async def _behavioral_loop():
         while True:

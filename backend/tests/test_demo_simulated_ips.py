@@ -296,7 +296,7 @@ def test_non_demo_startup_uses_the_abuseipdb_feed(no_demo, monkeypatch):
     with TestClient(main.app):
         feed = session_client("alice", "analyst").get("/api/threat-feed").json()
 
-    assert len(seen) == 1 and seen[0]["allow_sample"] is False
+    assert len(seen) == 1 and "allow_sample" not in seen[0]
     assert feed == {"state": "live", "reason": None}
     assert m.THREAT_IPS == {REAL_IP: 90}
     assert m.generate_threat()["ip"] == REAL_IP
