@@ -197,6 +197,18 @@ Excel, LibreOffice and Google Sheets treat the apostrophe was not tested.
     never calls.
 - At that time the remaining full-tree findings were moderate and in dev
   tooling pinned by `@angular/cli` 21, which only a major upgrade would fix.
+- Re-checked on 2026-12-05 (`dependency-updates` branch, DECISIONS
+  "Dependency updates and the remaining npm findings"). Before that branch the
+  full audit reported 15 (13 moderate, 1 high, 1 critical);
+  `npm audit --omit=dev` reported 0. The branch updated `cross-spawn` to
+  7.1.2 (the critical, Windows only) and the `minimatch` copies under
+  `eslint` and `typescript-eslint` to 11.0.10, in range and lock only. The
+  full audit now reports 14 (13 moderate, 1 high), all accepted and open; see
+  [Decisions and accepted risks](#6-decisions-and-accepted-risks).
+  `npm audit --omit=dev` still reports 0.
+- `vitest` 5 is outside the `vitest ^4.0.8` peer range of `@angular/build`
+  21, so `npm audit fix` stops with ERESOLVE; in-range fixes are applied by
+  name with `npm update <package> --package-lock-only`.
 
 **GitHub Actions and Dependabot.**
 - Every action is pinned to a 40-character commit SHA, and the workflow has
@@ -268,6 +280,29 @@ GET):
   its owner, verdict and summary. The alert owner check and the write run as
   one step (no `await` between them), which stops two takes or closes at once
   only with a single uvicorn worker; `WEB_CONCURRENCY` must not be set.
+- **npm advisories under `@angular/cli` 21 (accepted, open).** Checked
+  2026-12-05. All are dev tooling, never in the browser bundle
+  (`npm audit --omit=dev` reports 0), and none is reached by `npm ci`,
+  `ng build`, `ng test`, `ng lint` or `ng serve`:
+  - `tar` 7.5.22 (high, 21 advisories: symlink escape on extraction, PAX
+    header injection, memory and CPU denial of service), through `pacote`
+    21.5.1 and `node-gyp` 12.4.0. Reached only when `ng add` or `ng update`
+    unpacks a package tarball. Every `tar` 7.x is affected and both parents
+    require `^7`, so no fix exists in range.
+  - 13 moderate: `minimatch` 10.2.6 (GHSA-g3hv-75wg-m249,
+    GHSA-c859-jr93-m5j4) and `glob` 13.0.7 (GHSA-qxr8-q827-836c,
+    GHSA-c6wh-w8c3-cv3g), and the packages flagged because they depend on
+    them: `ignore-walk`, `npm-packlist`, `@tufjs/models`, `tuf-js`,
+    `@sigstore/tuf`, `sigstore`, `pacote`, `@angular/cli`, `angular-eslint`,
+    `@angular-eslint/builder`, `@angular-eslint/schematics`. Reached only
+    by `ng add` and `ng update` when they fetch and verify packages; the
+    patterns come from package code, not from user input.
+  - Fixing them needs `@angular/cli` 22 (Angular 22, with `ng update` code
+    migrations). That is a separate project, not started. Forcing newer
+    majors with npm `overrides` was rejected: untested inside the CLI, and no
+    test runs `ng add` or `ng update`.
+  - Until then: do not run `ng add` or `ng update` with packages from an
+    untrusted source.
 - **A short `X-Forwarded-For` chain shares one bucket.** This degrades
   instead of locking everyone out.
 - **CI traces are public.** On an e2e failure the job uploads Playwright
@@ -370,6 +405,7 @@ npm run lint
 npm test -- --watch=false
 npx ng build && node scripts/check-og-tags.mjs && node scripts/check-icons.mjs
 npm audit --omit=dev --audit-level=high
+npm audit   # full tree: 14 accepted findings expected (13 moderate, 1 high)
 
 # End-to-end (starts its own backend; set BACKEND_PYTHON to the venv python)
 npm run e2e
