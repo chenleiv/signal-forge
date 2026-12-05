@@ -32,7 +32,7 @@
     "@angular/cli": "^21.2.31",
     "@angular/compiler-cli": "^21.2.26",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/d3": "^7.4.3",
     "@types/topojson-client": "^3.1.5",
     "angular-eslint": "21.4.0",
