@@ -1,0 +1,129 @@
+@use 'tokens' as *;
+
+// The details of an alert row opened in place. Same sizes as the card:
+// text at least 12px, values 13px; buttons 32px, 44px on touch screens.
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  cursor: auto;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid $border;
+  border-radius: 4px;
+  background: transparent;
+  color: $secondary;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+
+  &:hover { color: $text; border-color: $secondary; }
+  &.row-case:hover { color: $accent-hover; border-color: $accent; }
+  &:disabled { cursor: default; color: $muted; }
+}
+
+.row-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 12px;
+  font-weight: 600;
+  color: $accent-hover;
+}
+
+.row-case-error {
+  margin: 0;
+  font-size: 13px;
+  color: $sev-critical;
+}
+
+// Two facts per line on wide screens, one on tablets, key over value on phones.
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 24px;
+  margin: 0;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: $secondary;
+}
+
+dd {
+  margin: 0;
+  font-size: 13px;
+  color: $text;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.mono { font-family: monospace; }
+
+.factors {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.factor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  font-size: 13px;
+  color: $text;
+}
+
+.factor-name { overflow-wrap: anywhere; }
+.factor-sim,
+.factor-value,
+.factor-points,
+.factor-note { color: $secondary; }
+.factor-sim { font-size: 12px; }
+
+.factor-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+@media (max-width: $tablet) {
+  .facts { grid-template-columns: minmax(0, 1fr); }
+
+  .row-btn,
+  .row-link {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: $narrow) {
+  .fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

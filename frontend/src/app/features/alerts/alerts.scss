@@ -277,6 +277,60 @@
   &:hover { background: var(--c-input); }
   &.selected { background: var(--c-input); border-color: var(--sev-color, #{$sev-low-fill}); }
   &.status-acknowledged { opacity: 0.65; }
+  // An open row is read in full: no dimming, so its details keep their contrast.
+  &.expanded { background: var(--c-input); opacity: 1; }
+}
+
+// ── Row opened in place ───────────────────────────────────────
+// The toggle is 32px, 44px on touch screens (see $tablet). The details fade
+// in (no movement, so boxes are stable once the fade ends); no animation
+// with reduced motion.
+
+.row-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -4px 0 -4px -8px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: $secondary;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.12s, border-color 0.12s;
+
+  &:hover { color: $text; border-color: $border; }
+
+  svg { transition: transform 0.15s ease-out; }
+  &[aria-expanded="true"] svg { transform: rotate(90deg); }
+}
+
+.sev-text {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.row-details {
+  padding-top: 12px;
+  border-top: 1px solid $border;
+
+  &:not([hidden]) { animation: rowOpen 0.15s ease-out; }
+}
+
+@keyframes rowOpen {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-details:not([hidden]),
+  .row-toggle svg {
+    animation: none;
+    transition: none;
+  }
 }
 
 @keyframes slideIn {
@@ -376,9 +430,7 @@
   transition: all 0.12s;
 
   &:hover          { color: $text; border-color: $secondary; }
-  &.act-take:hover { color: color-mix(in srgb, $text 85%, transparent); border-color: color-mix(in srgb, $text 30%, transparent); }
-  &.act-case:hover { color: $accent; border-color: $accent; }
-}
+  &.act-take:hover { color: color-mix(in srgb, $text 85%, transparent); border-color: color-mix(in srgb, $text 30%, transparent); }}
 
 .status-indicator { font-size: 12px; font-weight: 600; color: $secondary; }
 
@@ -468,6 +520,12 @@
   .alert-tab,
   .view-btn {
     min-height: 44px;
+  }
+
+  .row-toggle {
+    width: 44px;
+    height: 44px;
+    margin: -10px 0 -10px -12px;
   }
 }
 

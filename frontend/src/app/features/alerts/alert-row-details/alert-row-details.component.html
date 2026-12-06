@@ -1,0 +1,98 @@
+<div class="row-actions">
+  @if (caseId(); as id) {
+    <a class="row-link" [routerLink]="['/incidents']" [queryParams]="{ id }"
+       [attr.aria-label]="'View case ' + id">View case {{ id }}</a>
+  } @else if (canCreateCase()) {
+    <button type="button" class="row-btn row-case" [disabled]="caseBusy()"
+            [attr.aria-label]="'Create Case for ' + label()"
+            (click)="createCase.emit()">{{ caseBusy() ? 'Creating…' : 'Create Case' }}</button>
+  }
+  @if (alert().ip) {
+    <button type="button" class="row-btn" [attr.aria-label]="'Investigate IP ' + alert().ip"
+            (click)="investigateIp()">Investigate IP</button>
+    <button type="button" class="row-btn" [attr.aria-label]="'Hunt IP ' + alert().ip"
+            (click)="huntIp()">Hunt IP</button>
+  }
+  <button type="button" class="row-btn" [attr.aria-label]="'Full details for ' + label()"
+          (click)="openFullDetails($event)">Full details</button>
+</div>
+@if (caseError()) {
+  <p class="row-case-error" role="alert">{{ caseError() }}</p>
+}
+
+<dl class="facts">
+  <div class="fact">
+    <dt>Alert ID</dt>
+    <dd class="mono">{{ alert().id }}</dd>
+  </div>
+  <div class="fact">
+    <dt>Severity</dt>
+    <dd>{{ alert().severity | titlecase }}</dd>
+  </div>
+  <div class="fact">
+    <dt>Risk score</dt>
+    <dd>
+      {{ alert().risk_score }} / 100 ·
+      <span [style.color]="riskTextColor(alert().risk_score)">{{ riskLabel(alert().risk_score) }}</span>
+    </dd>
+  </div>
+  <div class="fact">
+    <dt>Confidence</dt>
+    <dd>{{ alert().confidence_score }}%</dd>
+  </div>
+  <div class="fact">
+    <dt>Detection source</dt>
+    <dd>{{ detectionLabel(alert().detection_source) }}</dd>
+  </div>
+  <div class="fact">
+    <dt>MITRE ATT&amp;CK</dt>
+    <dd class="mono">{{ alert().mitre_technique }}</dd>
+  </div>
+  @if (alert().ip) {
+    <div class="fact">
+      <dt>Source IP</dt>
+      <dd class="mono">{{ alert().ip }}</dd>
+    </div>
+  }
+  <div class="fact">
+    <dt>Country</dt>
+    <dd>{{ alert().country }} ({{ alert().country_code }})</dd>
+  </div>
+  <div class="fact">
+    <dt>Affected asset</dt>
+    <dd>{{ alert().affected_asset }}</dd>
+  </div>
+  <div class="fact">
+    <dt>Detected</dt>
+    <dd>{{ alert().created_at | date:'MMM d, HH:mm:ss' }}</dd>
+  </div>
+  @if (alert().owner) {
+    <div class="fact">
+      <dt>Owner</dt>
+      <dd>{{ alert().owner }}</dd>
+    </div>
+  }
+  @if (alert().taken_at) {
+    <div class="fact">
+      <dt>Taken</dt>
+      <dd>{{ alert().taken_at | date:'MMM d, HH:mm:ss' }}</dd>
+    </div>
+  }
+</dl>
+
+@if (riskFactors().length > 0) {
+  <ul class="factors" aria-label="Risk score factors">
+    @for (f of riskFactors(); track f.key) {
+      <li class="factor" [attr.data-factor]="f.key">
+        <span class="factor-name">
+          {{ f.label }}@if (f.simulated) { <span class="factor-sim"> · simulated</span> }
+        </span>
+        <span class="factor-value">{{ f.value }}</span>
+        <span class="factor-points">+{{ f.points }} pts</span>
+      </li>
+    }
+  </ul>
+  @if (hasSimulatedFactor()) {
+    <p class="factor-note">Simulated factors are placeholders, not lookups.</p>
+  }
+}
