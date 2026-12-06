@@ -83,7 +83,10 @@ describe('Alerts: who sees Create Case in the drawer', () => {
     fixture.detectChanges();
   };
   const openDrawer = (id: string) => {
-    [...el.querySelectorAll<HTMLElement>('.alert-card')].find(c => c.textContent!.includes(`alert ${id}`))!.click();
+    const card = [...el.querySelectorAll<HTMLElement>('.alert-card')].find(c => c.textContent!.includes(`alert ${id}`))!;
+    card.querySelector<HTMLButtonElement>('.row-toggle')!.click();
+    fixture.detectChanges();
+    card.querySelector<HTMLButtonElement>('button[aria-label^="Full details"]')!.click();
     fixture.detectChanges();
   };
   const hasCreateCase = () =>

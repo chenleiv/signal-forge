@@ -83,7 +83,8 @@ async function openDrawer(page: Page) {
   const card = page.locator('.alert-card:not(.sk-card)').first();
   await card.waitFor();
   await cardsAtRest(page);
-  await card.click();
+  await card.locator('.row-toggle').click();
+  await card.getByRole('button', { name: /^Full details/ }).click();
   await page.locator('app-alert-detail-drawer .drawer-body').waitFor();
   await drawerAtRest(page);
 }
