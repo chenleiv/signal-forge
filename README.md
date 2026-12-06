@@ -18,7 +18,7 @@ The public demo is read-only (every write except login and logout returns `403`)
   detail panel with a label: AI-generated, may be wrong, written only from the address's recorded events. The first
   summary per address is cached in memory until a restart
 - **Incidents** — incident log with split-view details, status tracking, response tasks, notes, and ownership (assignee)
-- **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), close it with a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All)
+- **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), close it with a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All). A row opens in place with the alert's facts, risk factors, Create Case and the IP pivots, so you can work through the queue without leaving the list; Full details opens the side drawer with the timeline
 - **Detection Rules** — condition-based rules that raise alerts, open incidents, or block IPs (`ip =` takes one exact
   address, `422` otherwise; `ip contains` matches part of an address; there are no ranges)
 - **Threat Hunting** — query recent events and save hunts
@@ -91,7 +91,7 @@ signalforge/
             ├── dashboard/       # Live stream, ECharts panels, critical alerts
             ├── threat-map/      # D3 animated world map
             ├── threats/         # IP intelligence — split view (table + detail panel)
-            ├── alerts/          # Alert queues (Main, Investigation, Closed), Take, Close dialog
+            ├── alerts/          # Alert queues (Main, Investigation, Closed), rows opened in place, Take, Close dialog
             ├── incidents/       # Incident management — split view (table + detail panel)
             ├── rules/           # Detection rules editor
             ├── admin-users/     # Admin user management

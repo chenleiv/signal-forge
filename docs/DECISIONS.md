@@ -16,6 +16,86 @@ to anything listed here.
 
 ---
 
+## 2026-12-06 · Alert rows open in place; the drawer stays behind Full details
+
+**Decision.** On the alerts page a click on a row opens it in place instead
+of opening the side drawer (owner decision, option B "hybrid"):
+- The open row shows the facts (ID, severity, risk score, confidence,
+  detection source, MITRE, IP, country, asset, detected, owner, taken), the
+  risk factor rows (`riskFactorRows`, shared with the drawer), Create Case or
+  a View case link, Investigate IP, Hunt IP and **Full details**, which opens
+  the existing drawer (timeline, risk gauge). The drawer is unchanged.
+- Take, Take over and Close stay on the row and work whether or not it is
+  open. Create Case leaves the collapsed row and is only in the open row, with
+  the drawer's rule (`canChangeAlert`) and its refusal handling (403, 404, 409:
+  the server's reason in the row, the button hidden, the lists reloaded) and
+  retry message (429, 5xx, network). On success the page stays on the list
+  and the row links to the case. The old card button had no error handling.
+- Several rows can be open. The open state is a set of alert ids in
+  `alerts.ts`: it survives polls, reloads and tab changes, and an id is
+  dropped when the alert is in neither the active nor the Closed list.
+- When the list changes on the same tab, the first open row whose top is on
+  screen is noted before the redraw and the list is scrolled by however far
+  it moved, so alerts added or removed above it do not move it. While a row
+  is open, new alerts can therefore arrive above the visible area; the tab
+  count shows them.
+- Accessibility: the toggle is a `<button>` with `aria-expanded`,
+  `aria-controls` and the name "Details: {type} from {ip}" (the state is in
+  `aria-expanded`, not the name); the details are a `region` labelled by the
+  toggle. A click on the row body toggles it for the mouse (not on its
+  buttons, links, the open details or a text selection). The row has
+  `tabindex="-1"`: not a Tab stop (the toggle is), but Escape works after a
+  mouse click on it. Escape inside an open row closes it and focuses the
+  toggle; it is ignored while the Close dialog is open. If the row that had
+  focus leaves the list, focus goes to the list. Closing the drawer opened
+  from Full details returns focus to that button.
+- Sizes: the toggle is 32px, 44px at `$tablet` and below; the row's buttons
+  and link 32px, 44px on touch; text at least 12px, values 13px. Facts are two
+  per line on wide screens, one on tablets, key above value on phones.
+- Motion: the details fade in over 150 ms (opacity only, no transform) and the
+  chevron turns; both are off with `prefers-reduced-motion: reduce`. Closing
+  is instant.
+- Unchanged: the permission rules, `expected_owner`, the 403/404/409 handling
+  and messages of Take and Close (including the 409 "100 alerts are under
+  investigation; close some before taking more" at the taken cap), the demo
+  simulator, the tabs and Mine/All, eviction and polling.
+
+**Reason.** Analysts work through the queue row by row; opening each alert in
+a drawer that covers the list on tablets and phones hid the queue. The drawer
+still holds the long parts (timeline, gauge) that would make every open row
+very tall on a phone.
+
+**Alternatives rejected.**
+- Replacing the drawer (option A): moves the timeline into the row, rewrites
+  the drawer's specs and sizing tests, and makes phone rows very long.
+- Keeping the card click for the drawer and adding a separate expand control
+  (option C): two click behaviors on one row.
+- One open row at a time: closing the row above the clicked one moves the
+  clicked row.
+- `details`/`summary` (used for Settings cards): a `summary` cannot hold the
+  Take and Close buttons.
+- Browser scroll anchoring (`overflow-anchor`): not applied at scroll offset 0
+  and not in every browser; the explicit correction is deterministic.
+
+Tests changed with the owner's approval, the step that opens the drawer only
+(open the row, then Full details; no assertion changed):
+`alerts.case-permission.spec.ts` (`openDrawer`),
+`alerts-case-permission.e2e.ts` (two tests), `alert-drawer-sizing.e2e.ts`
+(`openDrawer`), `responsive-data.e2e.ts` (tablet drawer, desktop at 1025px).
+New: `alerts.expanding-rows.spec.ts`, `alerts-expanding-rows.e2e.ts` (the
+poll test fails with a 412px jump when the scroll correction is disabled).
+
+**Not verified.** Real iOS Safari and Android touch and scrolling; screen
+reader output (VoiceOver, NVDA); how the scroll correction feels while the
+user is scrolling during a poll.
+
+Files: `features/alerts/alerts.{ts,html,scss}`,
+`features/alerts/alert-row-details/` (new),
+`features/alerts/alert-detail-drawer/alert-detail-drawer.component.ts`
+(`riskFactorRows`), `README.md`, tests above.
+
+---
+
 ## 2026-12-05 · Remove the bundled Censys sample
 
 **Decision.** The follow-up recorded in the 2026-11-26 entry. Removed:
