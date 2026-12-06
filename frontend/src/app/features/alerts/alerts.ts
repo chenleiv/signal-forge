@@ -498,6 +498,9 @@ export class Alerts implements OnInit {
     return null;
   }
 
+  readonly caseIdFor = (id: string): string | null => this.caseMap()[id] ?? null;
+  readonly rowCaseErrorFor = (id: string): string | null => this.rowCaseErrors()[id] ?? null;
+
   /** Create Case in an open row: the drawer's rule, unless just refused. */
   readonly canCreateRowCase = (alert: ThreatAlert) =>
     this.canChange(alert) && !this.rowCaseRefused().has(alert.id);

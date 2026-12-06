@@ -223,9 +223,9 @@
                 <app-alert-row-details
                   [alert]="alert"
                   [canCreateCase]="canCreateRowCase(alert)"
-                  [caseId]="caseMap()[alert.id] ?? null"
+                  [caseId]="caseIdFor(alert.id)"
                   [caseBusy]="rowCaseBusy().has(alert.id)"
-                  [caseError]="rowCaseErrors()[alert.id] ?? null"
+                  [caseError]="rowCaseErrorFor(alert.id)"
                   (createCase)="createRowCase(alert)"
                   (fullDetails)="openFullDetails(alert, $event)">
                 </app-alert-row-details>
