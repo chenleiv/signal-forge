@@ -5,7 +5,7 @@ import { catchError, of, switchMap, timer } from 'rxjs';
 
 /** 'simulated': demo mode, documentation-range IPs only (no banner; the
  *  DEMO banner and the "Simulated" tags explain it). */
-export type FeedState  = 'live' | 'cached' | 'sample' | 'unavailable' | 'simulated';
+export type FeedState  = 'live' | 'cached' | 'unavailable' | 'simulated';
 export type FeedReason = 'quota' | 'no_key' | 'error' | null;
 
 export interface ThreatFeedStatus {
@@ -21,32 +21,13 @@ export interface FeedNotice {
 export const FEED_POLL_MS = 60_000;
 
 /**
- * Why the live stream is paused or showing sample data, or null when there
- * is nothing to explain. Without it an exhausted AbuseIPDB quota looks like a
- * broken dashboard full of zeros.
+ * Why the live stream is paused, or null when there is nothing to explain.
+ * Without it an exhausted AbuseIPDB quota looks like a broken dashboard full
+ * of zeros.
  */
 export function feedNotice(status: ThreatFeedStatus | null): FeedNotice | null {
   if (!status || status.state === 'live' || status.state === 'cached' || status.state === 'simulated') return null;
   const resumes = 'Live data resumes automatically.';
-  if (status.state === 'sample') {
-    switch (status.reason) {
-      case 'quota':
-        return {
-          long: `Showing sample data: the free AbuseIPDB daily quota is used up. This is expected, not a bug. ${resumes}`,
-          short: 'Sample data: AbuseIPDB daily quota used up (expected).',
-        };
-      case 'no_key':
-        return {
-          long: 'Showing sample data: no AbuseIPDB API key is configured.',
-          short: 'Sample data: no AbuseIPDB key.',
-        };
-      default:
-        return {
-          long: `Showing sample data: the AbuseIPDB threat feed is unreachable right now. ${resumes}`,
-          short: 'Sample data: AbuseIPDB unreachable.',
-        };
-    }
-  }
   switch (status.reason) {
     case 'quota':
       return {

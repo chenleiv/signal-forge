@@ -2,7 +2,7 @@
 look like a broken dashboard. Also the enrichment caches around it."""
 from __future__ import annotations
 
-import json
+import pathlib
 import time
 from unittest.mock import AsyncMock, patch
 
@@ -21,7 +21,7 @@ def _response(status: int, body: dict | None = None) -> httpx.Response:
     return httpx.Response(status, json=body or {}, request=httpx.Request("GET", "https://api.test"))
 
 
-async def _refresh_with(response: httpx.Response, *, cache: dict, allow_sample: bool) -> None:
+async def _refresh_with(response: httpx.Response, *, cache: dict) -> None:
     client = AsyncMock()
     client.get.return_value = response
     with patch("simulation.httpx.AsyncClient") as cls, \
@@ -29,7 +29,7 @@ async def _refresh_with(response: httpx.Response, *, cache: dict, allow_sample: 
          patch("simulation._load_cache", return_value=cache), \
          patch("simulation._save_cache"):
         cls.return_value.__aenter__.return_value = client
-        await m.refresh_threat_ips(allow_sample=allow_sample)
+        await m.refresh_threat_ips()
 
 
 @pytest.fixture(autouse=True)
@@ -43,53 +43,47 @@ def _feed(monkeypatch):
 # ── Feed state ────────────────────────────────────────────────
 
 @pytest.mark.asyncio
-async def test_quota_exhausted_in_demo_streams_the_sample():
-    await _refresh_with(_response(429), cache={}, allow_sample=True)
-    assert m.FEED_STATUS == {"state": "sample", "reason": "quota"}
-    assert m.THREAT_IPS == m._load_sample() and m.THREAT_IPS
-
-
-@pytest.mark.asyncio
-async def test_quota_exhausted_outside_demo_never_streams_the_sample():
+async def test_quota_exhausted_without_a_stored_list_streams_nothing():
     """A real SOC must not raise alerts on made-up data."""
-    await _refresh_with(_response(429), cache={}, allow_sample=False)
+    await _refresh_with(_response(429), cache={})
     assert m.FEED_STATUS == {"state": "unavailable", "reason": "quota"}
     assert m.THREAT_IPS == {}
 
 
 @pytest.mark.asyncio
-async def test_an_older_cache_wins_over_the_sample():
-    await _refresh_with(_response(429), cache={"8.8.8.8": 90}, allow_sample=True)
+async def test_an_older_cache_is_streamed_when_the_refresh_fails():
+    await _refresh_with(_response(429), cache={"8.8.8.8": 90})
     assert m.FEED_STATUS == {"state": "cached", "reason": "quota"}
     assert m.THREAT_IPS == {"8.8.8.8": 90}
 
 
 @pytest.mark.asyncio
 async def test_other_http_errors_are_not_reported_as_quota():
-    await _refresh_with(_response(500), cache={}, allow_sample=True)
-    assert m.FEED_STATUS == {"state": "sample", "reason": "error"}
+    await _refresh_with(_response(500), cache={})
+    assert m.FEED_STATUS == {"state": "unavailable", "reason": "error"}
 
 
 @pytest.mark.asyncio
 async def test_fresh_data_is_live():
     body = {"data": [{"ipAddress": "8.8.8.8", "abuseConfidenceScore": 97}]}
-    await _refresh_with(_response(200, body), cache={}, allow_sample=True)
+    await _refresh_with(_response(200, body), cache={})
     assert m.FEED_STATUS == {"state": "live", "reason": None}
     assert m.THREAT_IPS == {"8.8.8.8": 97}
 
 
 @pytest.mark.asyncio
-async def test_no_api_key_in_demo_streams_the_sample(monkeypatch):
+async def test_no_api_key_and_no_stored_list_streams_nothing(monkeypatch):
     monkeypatch.setattr(m, "ABUSEIPDB_API_KEY", "")
     with patch("simulation._load_cache", return_value={}):
-        await m.refresh_threat_ips(allow_sample=True)
-    assert m.FEED_STATUS == {"state": "sample", "reason": "no_key"}
+        await m.refresh_threat_ips()
+    assert m.FEED_STATUS == {"state": "unavailable", "reason": "no_key"}
+    assert m.THREAT_IPS == {}
 
 
 @pytest.mark.parametrize("status, wait", [
     ({"state": "live", "reason": None}, m.REFRESH_SECONDS),
     ({"state": "cached", "reason": "no_key"}, m.REFRESH_SECONDS),   # retrying cannot help
-    ({"state": "sample", "reason": "quota"}, m.RETRY_SECONDS),
+    ({"state": "unavailable", "reason": "quota"}, m.RETRY_SECONDS),
     ({"state": "cached", "reason": "error"}, m.RETRY_SECONDS),
 ])
 def test_a_feed_that_is_not_live_is_retried_hourly(monkeypatch, status, wait):
@@ -97,13 +91,10 @@ def test_a_feed_that_is_not_live_is_retried_hourly(monkeypatch, status, wait):
     assert m.next_refresh_in() == wait
 
 
-def test_sample_ips_are_public_addresses():
-    """Private or reserved IPs are rejected by every IP action (block, case from IP)."""
-    sample = json.loads(m._SAMPLE_FILE.read_text())["ips"]
-    assert sample
-    for ip, score in sample.items():
-        assert store.validate_ip(ip) == ip
-        assert 0 <= score <= 100
+def test_the_bundled_sample_is_gone():
+    """The Censys sample was removed; nothing may load it again."""
+    assert not hasattr(m, "_load_sample") and not hasattr(m, "_SAMPLE_FILE")
+    assert not (pathlib.Path(m.__file__).parent / "threat_ips_sample.json").exists()
 
 
 # ── API ───────────────────────────────────────────────────────
@@ -113,10 +104,10 @@ def test_feed_status_requires_a_session():
 
 
 def test_feed_status_is_served(monkeypatch):
-    monkeypatch.setattr(m, "FEED_STATUS", {"state": "sample", "reason": "quota"})
+    monkeypatch.setattr(m, "FEED_STATUS", {"state": "unavailable", "reason": "quota"})
     r = session_client("alice", "analyst").get("/api/threat-feed")
     assert r.status_code == 200
-    assert r.json() == {"state": "sample", "reason": "quota"}
+    assert r.json() == {"state": "unavailable", "reason": "quota"}
 
 
 # ── Regression: startup read a stale copy of THREAT_IPS ───────
@@ -196,7 +187,7 @@ def _quota_response(retry_after: str | None) -> httpx.Response:
     ("", m.RETRY_SECONDS),
 ])
 async def test_a_429_retries_when_the_quota_resets(header, wait):
-    await _refresh_with(_quota_response(header), cache={}, allow_sample=True)
+    await _refresh_with(_quota_response(header), cache={})
     assert m.next_refresh_in() == wait
 
 
@@ -205,21 +196,21 @@ async def test_retry_after_as_an_http_date():
     from email.utils import format_datetime
     from datetime import datetime, timedelta, timezone
     reset = format_datetime(datetime.now(timezone.utc) + timedelta(hours=3), usegmt=True)
-    await _refresh_with(_quota_response(reset), cache={}, allow_sample=True)
+    await _refresh_with(_quota_response(reset), cache={})
     assert abs(m.next_refresh_in() - 3 * 3600) <= 5
 
 
 @pytest.mark.asyncio
 async def test_retry_after_on_other_errors_is_ignored():
     response = httpx.Response(503, headers={"Retry-After": "7200"}, request=httpx.Request("GET", "https://api.test"))
-    await _refresh_with(response, cache={}, allow_sample=True)
+    await _refresh_with(response, cache={})
     assert m.next_refresh_in() == m.RETRY_SECONDS
 
 
 @pytest.mark.asyncio
 async def test_a_successful_fetch_forgets_the_old_reset_time():
-    await _refresh_with(_quota_response("7200"), cache={}, allow_sample=True)
+    await _refresh_with(_quota_response("7200"), cache={})
     body = {"data": [{"ipAddress": "8.8.8.8", "abuseConfidenceScore": 97}]}
-    await _refresh_with(_response(200, body), cache={}, allow_sample=True)
+    await _refresh_with(_response(200, body), cache={})
     assert m.next_refresh_in() == m.REFRESH_SECONDS
     assert m._quota_resets_in is None

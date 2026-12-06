@@ -27,8 +27,6 @@ THREAT_IPS: dict[str, int] = {}
 
 # THREAT_IPS_CACHE: another cache file (e2e tests use a fixed one).
 _CACHE_FILE = pathlib.Path(os.environ.get("THREAT_IPS_CACHE") or pathlib.Path(__file__).parent / "threat_ips_cache.json")
-# Bundled sample IPs: demo mode only, when there is no feed and no cache.
-_SAMPLE_FILE = pathlib.Path(__file__).parent / "threat_ips_sample.json"
 
 REFRESH_SECONDS = 24 * 3600
 RETRY_SECONDS   = 3600
@@ -37,9 +35,9 @@ RETRY_SECONDS   = 3600
 MIN_RETRY_SECONDS = 5 * 60
 _quota_resets_in: Optional[int] = None
 
-# What the live stream is built from, served to the UI so a paused or sample
-# feed is explained instead of looking like a fault.
-#   state:  live (fresh data) | cached (older data) | sample | unavailable
+# What the live stream is built from, served to the UI so a paused feed is
+# explained instead of looking like a fault.
+#   state:  live (fresh data) | cached (older data) | unavailable
 #           | simulated (demo mode: the simulated pool, see use_simulated_feed)
 #   reason: why it is not live: quota (AbuseIPDB 429) | no_key | error
 FEED_STATUS: dict[str, Optional[str]] = {"state": "unavailable", "reason": None}
@@ -71,13 +69,6 @@ def _load_cache() -> dict[str, int]:
     except Exception:
         pass
     return {}
-
-
-def _load_sample() -> dict[str, int]:
-    try:
-        return json.loads(_SAMPLE_FILE.read_text()).get("ips") or {}
-    except Exception:
-        return {}
 
 
 def _cache_is_fresh() -> bool:
@@ -181,15 +172,11 @@ async def _save_snapshot(session_factory: Optional[SessionFactory], ips: dict[st
         print(f"[AbuseIPDB] Could not store the snapshot ({type(exc).__name__})")
 
 
-def _use_fallback(reason: str, allow_sample: bool, stored: Optional[tuple[dict[str, int], float]] = None) -> None:
-    """No fresh data: stream the file cache or the stored snapshot, else the
-    sample (demo only), else nothing."""
+def _use_fallback(reason: str, stored: Optional[tuple[dict[str, int], float]] = None) -> None:
+    """No fresh data: stream the file cache or the stored snapshot, else nothing."""
     global THREAT_IPS
     if cached := _load_cache() or (stored[0] if stored else {}):
         THREAT_IPS, state = cached, "cached"
-    elif allow_sample and (sample := _load_sample()):
-        THREAT_IPS, state = sample, "sample"
-        print(f"[AbuseIPDB] Using {len(sample)} bundled sample IPs")
     else:
         THREAT_IPS, state = {}, "unavailable"
     _set_status(state, reason)
@@ -222,12 +209,12 @@ def next_refresh_in() -> int:
     return RETRY_SECONDS
 
 
-async def refresh_threat_ips(allow_sample: bool = False, session_factory: Optional[SessionFactory] = None) -> None:
+async def refresh_threat_ips(session_factory: Optional[SessionFactory] = None) -> None:
     global THREAT_IPS, _quota_resets_in
     _quota_resets_in = None
     stored = await _load_snapshot(session_factory)
     if not ABUSEIPDB_API_KEY:
-        _use_fallback("no_key", allow_sample, stored)
+        _use_fallback("no_key", stored)
         if not THREAT_IPS:
             print("[AbuseIPDB] No API key and no cache — simulation paused")
         return
@@ -262,13 +249,13 @@ async def refresh_threat_ips(allow_sample: bool = False, session_factory: Option
                 _set_status("live", None)
                 print(f"[AbuseIPDB] Loaded {len(ip_scores)} threat IPs with real scores")
             else:
-                _use_fallback("error", allow_sample, stored)
+                _use_fallback("error", stored)
                 print("[AbuseIPDB] Empty response — falling back to cache")
     except Exception as exc:
         status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
         if status == 429:
             _quota_resets_in = _retry_after(exc.response)
-        _use_fallback("quota" if status == 429 else "error", allow_sample, stored)
+        _use_fallback("quota" if status == 429 else "error", stored)
         # Type and status only: the message may echo the request (and its key).
         print(f"[AbuseIPDB] Refresh failed ({type(exc).__name__}, status={status}) — feed is {FEED_STATUS['state']}")
 
@@ -329,7 +316,7 @@ def generate_threat() -> dict:
 
 # ── Demo backfill ─────────────────────────────────────────────
 # A fresh demo process has no history, so the stats charts start at zero.
-# In demo mode on the simulated pool (or sample data) only, record the last
+# In demo mode on the simulated pool only, record the last
 # few minutes of simulated events at startup. The minute buckets keep 15 minutes.
 BACKFILL_MINUTES = 15
 BACKFILL_PER_MINUTE = 40
@@ -338,9 +325,9 @@ MAX_BACKFILL_EVENTS = BACKFILL_MINUTES * BACKFILL_PER_MINUTE
 
 def backfill_demo_events(demo_mode: bool) -> int:
     """Record past simulated events for the demo; returns how many. Runs only
-    when demo mode is on and the feed is the simulated pool or the bundled
-    sample, never on live or cached threat data."""
-    if not demo_mode or FEED_STATUS["state"] not in ("simulated", "sample") or not THREAT_IPS:
+    when demo mode is on and the feed is the simulated pool, never on live or
+    cached threat data."""
+    if not demo_mode or FEED_STATUS["state"] != "simulated" or not THREAT_IPS:
         return 0
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     count = 0

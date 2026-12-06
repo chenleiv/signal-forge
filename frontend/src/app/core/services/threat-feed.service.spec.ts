@@ -12,11 +12,10 @@ describe('feedNotice', () => {
     expect(feedNotice({ state: 'cached', reason: 'quota' })).toBeNull();
   });
 
-  it('tells a visitor an exhausted quota is expected, not a bug', () => {
-    const notice = feedNotice({ state: 'sample', reason: 'quota' });
-    expect(notice?.long).toContain('sample data');
+  it('tells a visitor an exhausted quota is temporary', () => {
+    const notice = feedNotice({ state: 'unavailable', reason: 'quota' });
     expect(notice?.long).toContain('quota');
-    expect(notice?.long).toContain('not a bug');
+    expect(notice?.long).toContain('resumes automatically');
     expect(notice?.short).toContain('quota');
   });
 
@@ -49,7 +48,7 @@ describe('ThreatFeedService', () => {
 
   it('shows the banner when the quota runs out and hides it when the feed is back', () => {
     vi.advanceTimersByTime(0);
-    server.expectOne('/api/threat-feed').flush({ state: 'sample', reason: 'quota' });
+    server.expectOne('/api/threat-feed').flush({ state: 'unavailable', reason: 'quota' });
     expect(service.notice()).not.toBeNull();
 
     vi.advanceTimersByTime(FEED_POLL_MS);
@@ -59,11 +58,11 @@ describe('ThreatFeedService', () => {
 
   it('keeps the last status when a poll fails', () => {
     vi.advanceTimersByTime(0);
-    server.expectOne('/api/threat-feed').flush({ state: 'sample', reason: 'quota' });
+    server.expectOne('/api/threat-feed').flush({ state: 'unavailable', reason: 'quota' });
 
     vi.advanceTimersByTime(FEED_POLL_MS);
     server.expectOne('/api/threat-feed').flush('down', { status: 502, statusText: 'Bad Gateway' });
-    expect(service.status()).toEqual({ state: 'sample', reason: 'quota' });
+    expect(service.status()).toEqual({ state: 'unavailable', reason: 'quota' });
   });
 
   it('stops polling when the layout is destroyed', () => {

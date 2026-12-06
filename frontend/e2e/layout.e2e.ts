@@ -154,9 +154,9 @@ test.describe('threat feed banner', () => {
     await expect(page.locator('.feed-banner')).toHaveCount(0);
   });
 
-  test('explains sample data when the AbuseIPDB quota is used up, and fits the screen', async ({ page }) => {
+  test('explains a paused feed when the AbuseIPDB quota is used up, and fits the screen', async ({ page }) => {
     await page.route('**/api/threat-feed', route =>
-      route.fulfill({ json: { state: 'sample', reason: 'quota' } }));
+      route.fulfill({ json: { state: 'unavailable', reason: 'quota' } }));
     await page.goto('/dashboard');
     const banner = page.locator('.feed-banner');
     await expect(banner).toBeVisible();

@@ -62,10 +62,10 @@ def _response(status: int, body: dict | None = None) -> httpx.Response:
     return httpx.Response(status, json=body or {}, request=httpx.Request("GET", "https://api.test"))
 
 
-async def _refresh(factory, client, *, allow_sample: bool = True) -> None:
+async def _refresh(factory, client) -> None:
     with patch("simulation.httpx.AsyncClient") as cls:
         cls.return_value.__aenter__.return_value = client
-        await m.refresh_threat_ips(allow_sample=allow_sample, session_factory=factory)
+        await m.refresh_threat_ips(session_factory=factory)
 
 
 @pytest.mark.asyncio
@@ -96,7 +96,7 @@ async def test_the_first_successful_fetch_is_stored(factory):
 
 
 @pytest.mark.asyncio
-async def test_quota_exhausted_streams_the_old_snapshot_not_the_sample(factory):
+async def test_quota_exhausted_streams_the_old_snapshot(factory):
     await _store(factory, STORED, age=timedelta(days=5))
     await _refresh(factory, _api(_response(429)))
     assert m.THREAT_IPS == STORED
@@ -131,7 +131,8 @@ async def test_a_tampered_snapshot_streams_only_valid_public_ips(factory):
 async def test_an_unusable_snapshot_is_ignored(factory, junk):
     await _store(factory, junk, age=timedelta(hours=1))
     await _refresh(factory, _api(_response(429)))
-    assert m.FEED_STATUS == {"state": "sample", "reason": "quota"}
+    assert m.FEED_STATUS == {"state": "unavailable", "reason": "quota"}
+    assert m.THREAT_IPS == {}
 
 
 @pytest.mark.asyncio
