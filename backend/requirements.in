@@ -5,7 +5,7 @@ fastapi
 python-dotenv>=1.2.4
 # Pinned exactly in the lock: --ws-max-size and --no-proxy-headers were
 # measured against uvicorn 0.54 (docs/DECISIONS.md).
-uvicorn[standard]>=0.54.0
+uvicorn[standard]>=0.55.0
 httpx
 PyJWT>=2.15.1
 bcrypt>=4.1
