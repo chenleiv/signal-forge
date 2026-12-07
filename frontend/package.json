@@ -36,7 +36,7 @@
     "@types/d3": "^7.4.3",
     "@types/topojson-client": "^3.1.5",
     "angular-eslint": "21.4.0",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "jsdom": "^31.0.1",
     "prettier": "^3.10.1",
     "typescript": "~5.9.2",
