@@ -61,6 +61,19 @@ export function allocatePoints(shares: number[], target: number): number[] {
   return floors;
 }
 
+/** The risk score's inputs as display rows, with points that add up to the
+ *  score; empty when the server sent none. */
+export function riskFactorRows(alert: ThreatAlert | null): RiskFactorRow[] {
+  const factors = alert?.risk_factors;
+  if (!alert || !factors) return [];
+  const present = RISK_FACTORS.filter(({ key }) => factors[key]);
+  const points = allocatePoints(present.map(({ key }) => factors[key].value * factors[key].weight), alert.risk_score);
+  return present.map(({ key, label }, i) => {
+    const f = factors[key];
+    return { key, label, value: f.value, points: points[i], simulated: f.simulated };
+  });
+}
+
 @Component({
   selector: 'app-alert-detail-drawer',
   standalone: true,
@@ -84,17 +97,7 @@ export class AlertDetailDrawerComponent {
   caseFailed   = output<unknown>();
 
   /** The real inputs of the risk score; empty when the server sent none. */
-  readonly riskFactors = computed<RiskFactorRow[]>(() => {
-    const alert = this.alert();
-    const factors = alert?.risk_factors;
-    if (!alert || !factors) return [];
-    const present = RISK_FACTORS.filter(({ key }) => factors[key]);
-    const points = allocatePoints(present.map(({ key }) => factors[key].value * factors[key].weight), alert.risk_score);
-    return present.map(({ key, label }, i) => {
-      const f = factors[key];
-      return { key, label, value: f.value, points: points[i], simulated: f.simulated };
-    });
-  });
+  readonly riskFactors = computed<RiskFactorRow[]>(() => riskFactorRows(this.alert()));
   readonly hasSimulatedFactor = computed(() => this.riskFactors().some(f => f.simulated));
 
   readonly creatingCase = signal(false);

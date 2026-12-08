@@ -160,7 +160,8 @@ test('tablet: the alerts drawer opens over the list and fits', async ({ page, is
   await card.waitFor();
   const before = await box(page, '.alerts-main');
 
-  await card.click();
+  await card.locator('.row-toggle').click();
+  await card.getByRole('button', { name: /^Full details/ }).click();
   await page.locator('.drawer-panel').waitFor();
   const width = page.viewportSize()!.width;
   const drawer = await box(page, '.drawer-panel');
@@ -215,7 +216,9 @@ test.describe('desktop at 1025px', () => {
     expect(Math.abs(main.y - filters.y)).toBeLessThan(1);
 
     // The drawer still sits beside the list, not over it.
-    await page.locator('.alert-card:not(.sk-card)').first().click();
+    const card = page.locator('.alert-card:not(.sk-card)').first();
+    await card.locator('.row-toggle').click();
+    await card.getByRole('button', { name: /^Full details/ }).click();
     await page.locator('.drawer-panel').waitFor();
     const position = await page.locator('.drawer-panel').evaluate(el => getComputedStyle(el).position);
     expect(position).toBe('relative');

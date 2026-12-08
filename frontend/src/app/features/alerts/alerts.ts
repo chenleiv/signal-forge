@@ -33,6 +33,7 @@ import {
   tint,
 } from '../../shared/models/threat.models';
 import { AlertDetailDrawerComponent } from './alert-detail-drawer/alert-detail-drawer.component';
+import { AlertRowDetailsComponent } from './alert-row-details/alert-row-details.component';
 import { CloseAlertChoice, CloseAlertDialogComponent } from './close-alert-dialog/close-alert-dialog.component';
 
 /** A 422 detail as one line: the demo's string, or the first message of the
@@ -108,13 +109,14 @@ const DRAWER_MAX = 700;
 @Component({
   selector: 'app-alerts',
   standalone: true,
-  imports: [TitleCasePipe, RouterLink, AlertDetailDrawerComponent, CloseAlertDialogComponent],
+  imports: [TitleCasePipe, RouterLink, AlertDetailDrawerComponent, AlertRowDetailsComponent, CloseAlertDialogComponent],
   templateUrl: './alerts.html',
   styleUrl: './alerts.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:mousemove)': 'drawer.move($event)',
     '(document:mouseup)': 'drawer.end()',
+    '(document:focusin)': 'onFocusIn($event)',
   },
 })
 export class Alerts implements OnInit {
@@ -148,6 +150,20 @@ export class Alerts implements OnInit {
   /** The drawer alert whose Create Case was refused (403, 404, 409): the
    *  button stays hidden for it, even before the reload returns. */
   private readonly caseRefusedFor = signal<string | null>(null);
+  /** Rows opened in place, by alert id. Several may be open; a row stays
+   *  open across polls and tab changes until its alert is gone. */
+  readonly expanded = signal<ReadonlySet<string>>(new Set());
+  /** Create Case in an open row: the request in flight, by alert id. */
+  readonly rowCaseBusy = signal<ReadonlySet<string>>(new Set());
+  /** Why Create Case in an open row failed, by alert id. */
+  readonly rowCaseErrors = signal<Readonly<Record<string, string>>>({});
+  /** Open rows whose Create Case was refused (403, 404, 409): the button
+   *  stays hidden for them, even before the reload returns. */
+  private readonly rowCaseRefused = signal<ReadonlySet<string>>(new Set());
+  /** The Full details button that opened the drawer, for focus on close. */
+  private drawerTrigger: HTMLElement | null = null;
+  /** The alert row that last had focus, to notice it leaving the list. */
+  private focusedRowId: string | null = null;
   readonly summaryMetrics = signal<AlertSummaryMetrics | null>(null);
   readonly loading        = signal(true);
   /** Loaded separately for the Closed tab; the shared store.alerts (polling,
@@ -250,6 +266,20 @@ export class Alerts implements OnInit {
       const active = this.store.alerts();
       untracked(() => this.refreshClosedIfClosedElsewhere(active));
     });
+
+    // Open rows of alerts that are gone (closed and dropped, evicted) close.
+    effect(() => {
+      const known = new Set([...this.store.alerts(), ...this.dismissedAlerts()].map(a => a.id));
+      untracked(() => this.forgetRowsNotIn(known));
+    });
+
+    // The list changed (a poll, a reload, a take): keep an open row where
+    // it was on screen, and move focus to the list when its row left.
+    effect(() => {
+      const list = this.filtered();
+      const tab = this.activeTab();
+      untracked(() => this.afterListChange(list, tab));
+    });
   }
 
   ngOnInit() {
@@ -346,10 +376,179 @@ export class Alerts implements OnInit {
     this.caseRefusedFor.set(null);
   }
 
+  /** Full details in an open row: the drawer, with the timeline and the
+   *  risk gauge. Focus goes back to the button when the drawer closes. */
+  openFullDetails(alert: ThreatAlert, trigger: HTMLElement | null) {
+    this.drawerTrigger = trigger;
+    this.selectAlert(alert);
+  }
+
   closeDrawer() {
     this.selectedAlert.set(null);
     this.drawerCaseError.set(null);
     this.caseRefusedFor.set(null);
+    const trigger = this.drawerTrigger;
+    this.drawerTrigger = null;
+    if (trigger) {
+      afterNextRender(() => { if (trigger.isConnected) trigger.focus(); }, { injector: this.injector });
+    }
+  }
+
+  // ── Rows opened in place ─────────────────────────────────────
+
+  readonly isExpanded = (id: string) => this.expanded().has(id);
+  readonly rowDomId = (id: string) => `alert-row-${id}`;
+  readonly toggleDomId = (id: string) => `alert-toggle-${id}`;
+  readonly detailsDomId = (id: string) => `alert-details-${id}`;
+
+  /** The row's toggle button. */
+  toggleRow(id: string, event: Event) {
+    event.stopPropagation();
+    this.expanded.update(set => {
+      const next = new Set(set);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  /** A click on the row itself toggles it, for the mouse; the toggle button
+   *  is the keyboard and screen reader control. Clicks on the row's buttons
+   *  and links, inside the open details, or that end a text selection do
+   *  not. */
+  onRowClick(alert: ThreatAlert, event: MouseEvent) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('button, a, input, select, textarea, .row-details')) return;
+    if ((globalThis.getSelection?.()?.toString() ?? '') !== '') return;
+    this.toggleRow(alert.id, event);
+  }
+
+  /** Escape inside an open row closes it and puts focus on its toggle. */
+  collapseRow(alert: ThreatAlert, event: Event) {
+    if (!this.isExpanded(alert.id) || this.closing()) return;
+    event.preventDefault();
+    this.toggleRow(alert.id, event);
+    const toggleId = this.toggleDomId(alert.id);
+    afterNextRender(() => {
+      this.host.nativeElement.querySelector<HTMLElement>(`[id="${toggleId}"]`)?.focus();
+    }, { injector: this.injector });
+  }
+
+  /** Remembers the row that has focus, if any. */
+  onFocusIn(event: FocusEvent) {
+    const target = event.target instanceof Element ? event.target : null;
+    const row = target?.closest<HTMLElement>('.alert-card[data-alert-id]');
+    this.focusedRowId = row && this.host.nativeElement.contains(row) ? row.dataset['alertId'] ?? null : null;
+  }
+
+  private forgetRowsNotIn(known: Set<string>) {
+    const keep = (set: ReadonlySet<string>): ReadonlySet<string> => [...set].every(id => known.has(id))
+      ? set : new Set([...set].filter(id => known.has(id)));
+    this.expanded.update(keep);
+    this.rowCaseRefused.update(keep);
+    this.rowCaseBusy.update(keep);
+    this.rowCaseErrors.update(errors => Object.keys(errors).every(id => known.has(id))
+      ? errors
+      : Object.fromEntries(Object.entries(errors).filter(([id]) => known.has(id))));
+  }
+
+  private lastTab: AlertTab | null = null;
+
+  /** Runs before the list is drawn again. When the tab is the same and a
+   *  row is open on screen, notes where it is and, once drawn, scrolls by
+   *  however far it moved, so alerts added or removed above it do not move
+   *  it. Then, if the row that had focus has left the list, focus goes to
+   *  the list, not the page body. */
+  private afterListChange(list: ThreatAlert[], tab: AlertTab) {
+    const sameTab = this.lastTab === tab;
+    this.lastTab = tab;
+    const panel = this.host.nativeElement.querySelector<HTMLElement>('#alerts-tabpanel');
+    const anchor = sameTab && panel ? this.visibleOpenRow(panel) : null;
+    const focusedId = this.focusedRowId;
+    if (!anchor && focusedId === null) return;
+    afterNextRender(() => {
+      if (anchor && panel) {
+        const row = panel.querySelector<HTMLElement>(`[id="${this.rowDomId(anchor.id)}"]`);
+        if (row) {
+          const moved = row.getBoundingClientRect().top - anchor.top;
+          if (Math.abs(moved) >= 0.5) panel.scrollTop += moved;
+        }
+      }
+      if (focusedId !== null && !list.some(a => a.id === focusedId)) {
+        const active = document.activeElement;
+        if (!active || active === document.body) {
+          this.focusedRowId = null;
+          panel?.focus();
+        }
+      }
+    }, { injector: this.injector });
+  }
+
+  /** The first open row whose top is inside the list's visible area, with
+   *  its position on screen. */
+  private visibleOpenRow(panel: HTMLElement): { id: string; top: number } | null {
+    const open = this.expanded();
+    if (open.size === 0) return null;
+    const view = panel.getBoundingClientRect();
+    for (const row of panel.querySelectorAll<HTMLElement>('.alert-card[data-alert-id]')) {
+      const id = row.dataset['alertId'];
+      if (!id || !open.has(id)) continue;
+      const top = row.getBoundingClientRect().top;
+      if (top >= view.top && top < view.bottom) return { id, top };
+    }
+    return null;
+  }
+
+  readonly caseIdFor = (id: string): string | null => this.caseMap()[id] ?? null;
+  readonly rowCaseErrorFor = (id: string): string | null => this.rowCaseErrors()[id] ?? null;
+
+  /** Create Case in an open row: the drawer's rule, unless just refused. */
+  readonly canCreateRowCase = (alert: ThreatAlert) =>
+    this.canChange(alert) && !this.rowCaseRefused().has(alert.id);
+
+  /** Create Case from an open row. Stays on the list; the row then links to
+   *  the case. Refused (403, 409) or gone (404): the reason in the row, the
+   *  button hidden and the lists reloaded, as in the drawer. Otherwise
+   *  (429, 5xx, network) a message to try again. */
+  createRowCase(alert: ThreatAlert) {
+    const id = alert.id;
+    if (this.rowCaseBusy().has(id)) return;
+    this.rowCaseBusy.update(set => new Set(set).add(id));
+    this.setRowCaseError(id, null);
+    this.store.createCaseFromAlert(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: incident => {
+          this.clearRowCaseBusy(id);
+          this.caseMap.update(m => ({ ...m, [id]: incident.id }));
+        },
+        error: (err: unknown) => {
+          this.clearRowCaseBusy(id);
+          if (isRefusal(err)) {
+            this.rowCaseRefused.update(set => new Set(set).add(id));
+            this.setRowCaseError(id, refusalMessage(err));
+            this.reloadAfterRefusal(err.status);
+            return;
+          }
+          this.setRowCaseError(id, retryMessage(err, 'case'));
+        },
+      });
+  }
+
+  private clearRowCaseBusy(id: string) {
+    this.rowCaseBusy.update(set => {
+      const next = new Set(set);
+      next.delete(id);
+      return next;
+    });
+  }
+
+  private setRowCaseError(id: string, message: string | null) {
+    this.rowCaseErrors.update(errors => {
+      const next = { ...errors };
+      if (message === null) delete next[id];
+      else next[id] = message;
+      return next;
+    });
   }
 
   /** Create Case in the drawer failed. Refused (someone took or closed the
@@ -485,15 +684,6 @@ export class Alerts implements OnInit {
         this.refreshSelected(alerts);
       });
     if (status === 409) this.loadClosed(true);
-  }
-
-  createCase(id: string, event: Event) {
-    event.stopPropagation();
-    this.store.createCaseFromAlert(id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(incident => {
-        this.caseMap.update(m => ({ ...m, [id]: incident.id }));
-      });
   }
 
 }

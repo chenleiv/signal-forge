@@ -139,11 +139,25 @@
         }
         @for (alert of filtered(); track alert.id) {
           <div class="alert-card status-{{ alert.status }}"
+               [id]="rowDomId(alert.id)"
+               [attr.data-alert-id]="alert.id"
                [class.selected]="selectedAlert()?.id === alert.id"
+               [class.expanded]="isExpanded(alert.id)"
                [style.--sev-color]="severityColor(alert.severity)"
-               tabindex="0" (click)="selectAlert(alert)" (keydown.enter)="selectAlert(alert)">
+               tabindex="-1"
+               (click)="onRowClick(alert, $event)" (keydown.escape)="collapseRow(alert, $event)">
             <div class="card-top">
+              <button type="button" class="row-toggle"
+                      [id]="toggleDomId(alert.id)"
+                      [attr.aria-expanded]="isExpanded(alert.id)"
+                      [attr.aria-controls]="detailsDomId(alert.id)"
+                      [attr.aria-label]="'Details: ' + alertLabel(alert)"
+                      (click)="toggleRow(alert.id, $event)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                     stroke-width="2" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+              </button>
               <span class="sev-dot"></span>
+              <span class="sev-text" [style.color]="severityTextColor(alert.severity)">{{ alert.severity | titlecase }}</span>
               <span class="source-chip chip-{{ alert.detection_source }}">{{ detectionSourceLabel(alert.detection_source) }}</span>
               <span class="alert-type">{{ alert.type }}</span>
               @if (alert.ip) { <span class="alert-ip">{{ alert.ip }}</span> }
@@ -163,9 +177,6 @@
                           [attr.aria-label]="'Take alert ' + alertLabel(alert)"
                           title="Take this alert: you become its owner and it moves to Investigation"
                           (click)="take(alert, $event)">Take</button>
-                  @if (!caseMap()[alert.id]) {
-                    <button class="act-btn act-case"  (click)="createCase(alert.id, $event)">Create Case</button>
-                  }
                   <button type="button" class="act-btn act-close"
                           [attr.aria-label]="'Close alert ' + alertLabel(alert)"
                           title="Close this alert with a verdict"
@@ -204,6 +215,22 @@
                 }
               </div>
             }
+            <div class="row-details" role="region"
+                 [id]="detailsDomId(alert.id)"
+                 [attr.aria-labelledby]="toggleDomId(alert.id)"
+                 [hidden]="!isExpanded(alert.id)">
+              @if (isExpanded(alert.id)) {
+                <app-alert-row-details
+                  [alert]="alert"
+                  [canCreateCase]="canCreateRowCase(alert)"
+                  [caseId]="caseIdFor(alert.id)"
+                  [caseBusy]="rowCaseBusy().has(alert.id)"
+                  [caseError]="rowCaseErrorFor(alert.id)"
+                  (createCase)="createRowCase(alert)"
+                  (fullDetails)="openFullDetails(alert, $event)">
+                </app-alert-row-details>
+              }
+            </div>
           </div>
         } @empty {
           <div class="empty-state">
@@ -225,7 +252,7 @@
         </div>
         <app-alert-detail-drawer
           [alert]="selectedAlert()"
-          [canCreateCase]="canCreateCase(selectedAlert()!)"
+          [canCreateCase]="canCreateCase(selectedAlert()!) && !caseMap()[selectedAlert()!.id]"
           [caseError]="drawerCaseError()"
           (closed)="closeDrawer()"
           (caseCreated)="onCaseCreated(selectedAlert()!.id, $event)"

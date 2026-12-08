@@ -67,7 +67,9 @@ describe('Alerts: Create Case refused in the drawer', () => {
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
     el = fixture.nativeElement as HTMLElement;
-    el.querySelector<HTMLElement>('.alert-card')!.click();
+    el.querySelector<HTMLElement>('.alert-card .row-toggle')!.click();
+    fixture.detectChanges();
+    el.querySelector<HTMLElement>('.alert-card button[aria-label^="Full details"]')!.click();
     fixture.detectChanges();
     fetchAlerts.mockClear();
   });

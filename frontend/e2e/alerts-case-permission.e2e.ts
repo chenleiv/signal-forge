@@ -62,6 +62,13 @@ const cardFor = (page: Page, message: string) =>
   page.locator('.alert-card:not(.sk-card)', { has: page.locator('.alert-message', { hasText: message }) });
 const drawer = (page: Page) => page.locator('app-alert-detail-drawer');
 
+/** Opens the row in place, then the drawer from its Full details button. */
+async function openDrawer(page: Page, message: string) {
+  const card = cardFor(page, message);
+  await card.locator('.row-toggle').click();
+  await card.getByRole('button', { name: /^Full details/ }).click();
+}
+
 async function openTab(page: Page, index: number) {
   await tabs(page).nth(index).click();
   await expect(tabs(page).nth(index)).toHaveAttribute('aria-selected', 'true');
@@ -78,13 +85,13 @@ test('a lead sees Create Case in the drawer of an alert someone else owns', asyn
   await openTab(page, 1);
   await page.getByRole('group', { name: 'Investigation view' }).locator('.view-btn', { hasText: /^\s*All\b/ }).click();
   await cardsAtRest(page);
-  await cardFor(page, 'Alert an analyst owns').click();
+  await openDrawer(page, 'Alert an analyst owns');
   await expect(drawer(page).getByRole('button', { name: 'Create Case' })).toBeVisible();
 });
 
 test('the drawer of a closed alert has no Create Case, and keeps the IP pivots', async ({ page }) => {
   await openTab(page, 2);
-  await cardFor(page, 'Alert already closed').click();
+  await openDrawer(page, 'Alert already closed');
   await expect(drawer(page).getByRole('button', { name: 'Investigate IP' })).toBeVisible();
   await expect(drawer(page).getByRole('button', { name: /Create Case|View Case/ })).toHaveCount(0);
 });
