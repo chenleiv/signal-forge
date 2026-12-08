@@ -69,7 +69,8 @@ test('Create Case on an alert closed meanwhile shows the reason in the drawer an
   const state = { closedElsewhere: false };
   await stubPage(page, state);
   await page.goto('/alerts');
-  await cardFor(page, TARGET).click();
+  await cardFor(page, TARGET).locator('.row-toggle').click();
+  await cardFor(page, TARGET).getByRole('button', { name: /^Full details/ }).click();
   const createCase = drawer(page).getByRole('button', { name: 'Create Case' });
   await expect(createCase).toBeVisible();
 
