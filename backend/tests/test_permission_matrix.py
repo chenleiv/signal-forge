@@ -2,6 +2,7 @@
 against the real API for every role: allow -> 2xx, deny -> 403 and nothing
 changed, conflict -> 409 and nothing changed. A case's optional
 `alert_status` sets the alert's status first (dismissed: closed); an
+optional `incident_status` sets the incident's status first (closed); an
 optional `taken_alerts` takes that many alerts in all first (the taken cap).
 Runs twice: in-memory storage and a real database, so the two
 storage paths cannot drift apart.
@@ -120,6 +121,9 @@ def test_permission_matrix(case, storage):
     names = {**people, **_fixtures(owner)}
     if case.get("alert_status"):
         store._find_alert(names["alert"])["status"] = case["alert_status"]
+    if case.get("incident_status"):   # through the API, so it lands in the active storage
+        assert _admin().patch(f"/api/incidents/{names['incident']}",
+                              json={"status": case["incident_status"]}).status_code == 200
     # taken_alerts: taken in all, the fixture alert included when it is taken.
     for _ in range(case.get("taken_alerts", 0) - (1 if owner else 0)):
         store._create_alert("test", "SQLi", "high", "9.9.9.9", "taken").update(
