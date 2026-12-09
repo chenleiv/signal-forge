@@ -7,6 +7,7 @@ import {
   canChangeAlert,
   canPatchAlert,
   checkAlertPatchBody,
+  checkIncidentPatchBody,
   checkRuleBody,
   canManageConfiguration,
   DENY_REASONS,
@@ -26,6 +27,7 @@ import {
   ThreatAlert,
   ThreatLevel,
   UserSummary,
+  reopenNote,
 } from '../../shared/models/threat.models';
 
 /** Result of simulating a write: the fake response body, or null if not handled. */
@@ -139,6 +141,10 @@ export class DemoSimulatorService {
       const inc = this.currentIncident(p[1]);
       if (inc) return canWorkOnIncident(user, inc);
     } else if ((p = path.match(/^\/api\/incidents\/([^/]+)$/)) && m === 'PATCH') {
+      // The server validates the body (422) before it looks the case up
+      // and checks the caller (403) and the case's state (409).
+      const shape = checkIncidentPatchBody(body);
+      if (!shape.allowed) return shape;
       const inc = this.currentIncident(p[1]);
       if (inc) return canPatchIncident(user, inc, body as { status?: unknown; assigned_to?: string | null });
     }
@@ -216,10 +222,32 @@ export class DemoSimulatorService {
     }
 
     if ((p = path.match(/^\/api\/incidents\/([^/]+)$/)) && m === 'PATCH') {
+      // Same effect as the server: a close stores the verdict, the trimmed
+      // summary, who closed it and when; a reopen clears them and keeps the
+      // previous closure as a note by the current user.
+      const id = p[1];
+      const before = this.currentIncident(id);
+      const me = this.auth.currentUser()?.username ?? null;
       const patch: Partial<Incident> = {};
       if (typeof body['status'] === 'string') patch.status = body['status'] as Incident['status'];
       if ('assigned_to' in body) patch.assigned_to = (body['assigned_to'] as string | null) ?? null;
-      return { body: this.patchIncident(p[1], patch) };
+      if (patch.status === 'closed') {
+        const summary = typeof body['summary'] === 'string' ? body['summary'].trim() : '';
+        Object.assign(patch, {
+          verdict: (body['verdict'] as AlertVerdict | null | undefined) ?? null,
+          summary: summary || null,
+          closed_by: me,
+          closed_at: this.now(),
+        });
+      } else if (patch.status !== undefined && before?.status === 'closed') {
+        Object.assign(patch, { verdict: null, summary: null, closed_by: null, closed_at: null });
+        const text = reopenNote(before);
+        if (text) {
+          const note: IncidentNote = { author: me ?? 'unknown', text, at: this.now() };
+          this.incNotes.set(id, [...(this.incNotes.get(id) ?? []), note]);
+        }
+      }
+      return { body: this.patchIncident(id, patch) };
     }
 
     return null;
