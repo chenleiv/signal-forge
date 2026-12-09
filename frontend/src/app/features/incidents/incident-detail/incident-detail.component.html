@@ -28,8 +28,9 @@
               [class.past]="statusFlow.indexOf(s) < statusFlow.indexOf(incident()!.status)"
               [class.is-disabled]="!work().allowed"
               [attr.aria-disabled]="!work().allowed || null"
-              [attr.title]="reason(work())"
-              (click)="updateStatus(s)">
+              [attr.title]="s === 'closed' && incident()!.status !== 'closed' && work().allowed ? 'Close this case with a verdict' : reason(work())"
+              [attr.aria-haspopup]="s === 'closed' && incident()!.status !== 'closed' ? 'dialog' : null"
+              (click)="updateStatus(s, $event)">
         {{ s }}
       </button>
       @if (!$last) {
@@ -37,6 +38,25 @@
       }
     }
   </div>
+
+  @if (resolution(); as r) {
+    <section class="resolution" aria-labelledby="case-resolution-title">
+      <h3 id="case-resolution-title" class="resolution-title">Resolution</h3>
+      <div class="resolution-line">
+        <span class="verdict-badge verdict-{{ r.verdict ?? 'none' }}">{{ r.verdictLabel }}</span>
+        @if (r.closedBy) {
+          <span class="resolution-meta">
+            Closed by {{ r.closedBy }}@if (r.closedAt) { · <time [attr.datetime]="r.closedAt">{{ r.closedAt | date:'MM/dd HH:mm' }}</time>}
+          </span>
+        }
+      </div>
+      @if (r.summary) {
+        <p class="resolution-summary">{{ r.summary }}</p>
+      } @else if (!r.verdict && !r.closedBy) {
+        <p class="resolution-meta">Closed before verdicts were recorded.</p>
+      }
+    </section>
+  }
 
   <div class="meta-grid">
     <div class="meta-item">

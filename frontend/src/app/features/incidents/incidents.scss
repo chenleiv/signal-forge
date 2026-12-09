@@ -149,6 +149,26 @@
   }
 }
 
+// A closed case's verdict next to its status: a text badge (the label
+// carries the meaning), 12px, as on the case and the alerts Closed tab.
+.row-verdict {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+
+  &.verdict-true_positive  { color: $sev-critical; }
+  &.verdict-false_positive { color: $secondary; }
+  &.verdict-benign         { color: $success; }
+  &.verdict-none           { color: $secondary; border-style: dashed; }
+}
+
 // ── Toast ─────────────────────────────────────────────────────
 .toast {
   position: absolute;

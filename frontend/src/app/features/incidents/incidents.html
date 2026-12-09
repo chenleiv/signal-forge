@@ -27,7 +27,8 @@
   }
 
   <div class="table-wrap h-scroll">
-    <table class="inc-table">
+    <!-- tabindex -1: where focus goes when the case it was on is gone. -->
+    <table class="inc-table" tabindex="-1" aria-label="Incidents">
       <thead>
         <tr>
           <th>ID</th>
@@ -64,7 +65,12 @@
               <span class="sev-dot" [style.background]="severityColor(inc.severity)"></span>
             </td>
             <td class="title-cell">{{ inc.title }}</td>
-            <td class="status-text status-{{ inc.status }}">{{ inc.status }}</td>
+            <td class="status-text status-{{ inc.status }}">
+              {{ inc.status }}
+              @if (inc.status === 'closed') {
+                <span class="row-verdict verdict-{{ inc.verdict ?? 'none' }}">{{ verdictLabel(inc.verdict) }}</span>
+              }
+            </td>
             <td class="mono">{{ inc.attack_type }}</td>
             <td class="mono">{{ inc.source_region }}</td>
             <td class="mono">{{ inc.event_count }}</td>
@@ -97,7 +103,21 @@
       [incident]="selected()"
       (closed)="close()"
       (incidentChange)="onIncidentChange($event)"
-      (updateFailed)="showToast($event)" />
+      (updateFailed)="showToast($event)"
+      (closeRequested)="openCloseCase($event)" />
   </div>
+
+  <!-- Outside the drawer: its transform would trap the fixed backdrop. -->
+  @if (closingCase(); as c) {
+    <app-close-alert-dialog
+      heading="Close case"
+      confirmLabel="Close case"
+      [description]="c.id + ' · ' + c.title"
+      [busy]="closeBusy()"
+      [serverError]="closeError()"
+      (confirmed)="confirmCloseCase($event)"
+      (cancelled)="cancelCloseCase()">
+    </app-close-alert-dialog>
+  }
 
 </div>

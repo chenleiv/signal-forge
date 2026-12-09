@@ -5,7 +5,15 @@ import {
   computed,
   ChangeDetectionStrategy,
   DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
 } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  CloseAlertChoice,
+  CloseAlertDialogComponent,
+} from '../alerts/close-alert-dialog/close-alert-dialog.component';
 import { ExportMenuComponent } from '../../shared/ui/export-menu.component';
 import { FilterPillsComponent } from '../../shared/ui/filter-pills.component';
 import { DrawerResize } from '../../shared/ui/drawer-resize';
@@ -13,11 +21,30 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { timer } from 'rxjs';
-import { Incident, SEVERITY_COLORS } from '../../shared/models/threat.models';
+import { ALERT_VERDICT_LABELS, AlertVerdict, Incident, SEVERITY_COLORS } from '../../shared/models/threat.models';
 import { ThreatStoreService } from '../../core/services/threat-store.service';
 import { DemoModeService } from '../../core/services/demo-mode.service';
 import { IncidentDetailComponent } from './incident-detail/incident-detail.component';
 import { downloadCsv, downloadJson, downloadMarkdown, downloadPdf } from '../../core/utils/export.utils';
+
+const CASE_GONE = 'This case is no longer available; the list was reloaded';
+
+/** A refused close (403, 404, 409): the server's reason, or the 404 message. */
+function caseRefusalMessage(err: HttpErrorResponse): string {
+  if (err.status === 404) return CASE_GONE;
+  const detail: unknown = err.error?.detail;
+  return typeof detail === 'string' ? detail : 'This case changed; the list was reloaded';
+}
+
+/** A 422's reason: FastAPI's first validation message, or the route's text. */
+function validationMessage(detail: unknown): string {
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    const msg: unknown = (detail[0] as { msg?: unknown } | undefined)?.msg;
+    if (typeof msg === 'string') return msg.replace(/^Value error, /, '');
+  }
+  return 'The server refused this close';
+}
 
 /** One row of the JSON export: typed values, ISO time, null when unassigned. */
 export interface IncidentExportItem {
@@ -35,7 +62,7 @@ export interface IncidentExportItem {
 @Component({
   selector: 'app-incidents',
   standalone: true,
-  imports: [DatePipe, IncidentDetailComponent, FilterPillsComponent, ExportMenuComponent],
+  imports: [DatePipe, IncidentDetailComponent, FilterPillsComponent, ExportMenuComponent, CloseAlertDialogComponent],
   templateUrl: './incidents.html',
   styleUrl: './incidents.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,6 +86,14 @@ export class Incidents {
   readonly notFoundId = signal<string | null>(null);
   readonly demoMode = inject(DemoModeService).enabled;
 
+  /** The case the Close dialog is open for, as it was when it opened. */
+  readonly closingCase = signal<Incident | null>(null);
+  readonly closeBusy = signal(false);
+  /** Shown inside the dialog: a 422 reason, or a failed request to retry. */
+  readonly closeError = signal<string | null>(null);
+  /** The "closed" status button that opened the dialog. */
+  private closeTrigger: HTMLElement | null = null;
+
   readonly filtered = computed(() => {
     const search = this.searchText().toLowerCase();
     const status = this.statusFilter();
@@ -76,6 +111,8 @@ export class Incidents {
   private destroyRef = inject(DestroyRef);
   private store = inject(ThreatStoreService);
   private route = inject(ActivatedRoute);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private injector = inject(Injector);
 
   private readonly exportHeaders = [
     'ID',
@@ -182,8 +219,80 @@ export class Incidents {
   }
 
   readonly severityColor = (sev: string) => SEVERITY_COLORS[sev] ?? 'var(--c-muted)';
+  readonly verdictLabel = (v: AlertVerdict | null | undefined) => (v ? ALERT_VERDICT_LABELS[v] : 'No verdict');
 
-  private refreshList() {
+  // ── Close a case with a verdict ───────────────────────────────
+
+  /** The case's "closed" status button: ask for a verdict and a summary. */
+  openCloseCase(trigger: HTMLElement | null) {
+    const inc = this.selected();
+    if (!inc || inc.status === 'closed') return;
+    this.closeError.set(null);
+    this.closeTrigger = trigger;
+    this.closingCase.set(inc);
+  }
+
+  cancelCloseCase() {
+    if (this.closeBusy()) return;
+    this.closingCase.set(null);
+    this.closeError.set(null);
+    this.restoreCloseFocus();
+  }
+
+  confirmCloseCase(choice: CloseAlertChoice) {
+    const inc = this.closingCase();
+    if (!inc || this.closeBusy()) return;
+    this.closeBusy.set(true);
+    this.closeError.set(null);
+    // The status shown when the dialog opened: a change meanwhile is a 409.
+    this.store.closeIncident(inc.id, choice.verdict, choice.summary, inc.status)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
+          this.closeBusy.set(false);
+          this.closingCase.set(null);
+          this.onIncidentChange(updated);
+          this.restoreCloseFocus();
+        },
+        error: (err: unknown) => {
+          this.closeBusy.set(false);
+          const status = err instanceof HttpErrorResponse ? err.status : null;
+          if (err instanceof HttpErrorResponse && (status === 403 || status === 404 || status === 409)) {
+            // The case changed or is gone: closing it again cannot work.
+            this.closingCase.set(null);
+            this.showToast(caseRefusalMessage(err));
+            this.refreshList(status === 404 ? inc.id : null);
+            this.restoreCloseFocus();
+            return;
+          }
+          // Keep the dialog open with the typed summary: the 422 reason, or
+          // a failed request (429, 5xx, network) to retry.
+          this.closeError.set(err instanceof HttpErrorResponse && status === 422
+            ? validationMessage(err.error?.detail)
+            : status === 429
+              ? 'Too many requests. Wait a moment, then try again.'
+              : 'Could not close the case. Try again.');
+        },
+      });
+  }
+
+  /** Back to the "closed" status button while its drawer is open, else to
+   *  the case list. */
+  private restoreCloseFocus() {
+    const trigger = this.closeTrigger;
+    this.closeTrigger = null;
+    afterNextRender(() => {
+      if (trigger?.isConnected && trigger.closest('.drawer-overlay.open')) {
+        trigger.focus();
+      } else {
+        this.host.nativeElement.querySelector<HTMLElement>('.inc-table')?.focus();
+      }
+    }, { injector: this.injector });
+  }
+
+  /** Reloads the list; the drawer gets the reloaded copy of its case. When
+   *  `goneId` (a 404) is not in the reloaded list, the drawer closes. */
+  private refreshList(goneId: string | null = null) {
     this.store
       .fetchIncidents()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -192,7 +301,14 @@ export class Incidents {
         const sel = this.selected();
         if (sel) {
           const updated = d.find((i) => i.id === sel.id);
-          if (updated) this.selected.set(updated);
+          if (updated) {
+            this.selected.set(updated);
+          } else if (goneId === sel.id) {
+            this.selected.set(null);
+            // Focus was in the drawer that just closed.
+            afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('.inc-table')?.focus(),
+              { injector: this.injector });
+          }
         }
       });
   }
