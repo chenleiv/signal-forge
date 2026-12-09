@@ -19,6 +19,10 @@ from users import CurrentUser
 
 router = APIRouter()
 
+# The fields a close writes and a reopen clears (alerts use the same names).
+CLEARED_CLOSE_FIELDS = {"verdict": None, "summary": None, "closed_by": None, "closed_at": None}
+VERDICT_LABELS = {"true_positive": "True positive", "false_positive": "False positive", "benign": "Benign"}
+
 
 async def _load_incident(incident_id: str, db) -> dict:
     """Current state of an incident, for permission checks. 404 if missing."""
@@ -54,6 +58,39 @@ def _validate_completed_tasks(body: dict, incident: dict) -> list[int]:
             else "This incident has no response tasks",
         )
     return tasks
+
+
+def _close_fields(patch: dict, incident: dict, body: IncidentPatch, user: CurrentUser) -> dict:
+    """The verdict fields a status change writes: set on close (verdict and
+    summary may be None for API clients), cleared on reopen (any status
+    other than closed on a closed case). Nothing for other changes."""
+    status = patch.get("status")
+    if status == "closed":
+        return {
+            "verdict": body.verdict,
+            "summary": body.summary,
+            "closed_by": user.username,   # from the verified session
+            "closed_at": datetime.now(timezone.utc).isoformat(),
+        }
+    if status is not None and incident.get("status") == "closed":
+        return dict(CLEARED_CLOSE_FIELDS)
+    return {}
+
+
+def _reopen_note(incident: dict) -> Optional[str]:
+    """The record of a closure that a reopen clears, kept as a note. None
+    when there is nothing to keep (a case closed before verdicts were
+    recorded)."""
+    verdict, summary = incident.get("verdict"), incident.get("summary")
+    closed_by, closed_at = incident.get("closed_by"), incident.get("closed_at")
+    if not (verdict or summary or closed_by):
+        return None
+    parts = [f"Reopened. Previous verdict: {VERDICT_LABELS.get(verdict, 'none')}."]
+    if closed_by:
+        parts.append(f"Closed by {closed_by}" + (f" at {closed_at}." if closed_at else "."))
+    if summary:
+        parts.append(f"Summary: {summary}")
+    return " ".join(parts)
 
 
 async def build_incident_for_ip(ip: str, db, creator: CurrentUser) -> dict:
@@ -94,6 +131,7 @@ async def build_incident_for_ip(ip: str, db, creator: CurrentUser) -> dict:
         "mitre_tags": list({t for e in events for t in MITRE_MAP.get(e["attack_type"], [])}),
         "notes": [],
         "completed_tasks": [],
+        **CLEARED_CLOSE_FIELDS,
     }
     saved = await incidents(db).add(incident)
     return {**saved, "existing": False}
@@ -115,13 +153,24 @@ async def patch_incident(
 ):
     inc = await _load_incident(incident_id, db)
     patch = check_incident_patch(user, inc, body.changes())
+    patch.update(_close_fields(patch, inc, body, user))
+    # Taken before the write: in memory `inc` is the stored dict itself.
+    seen_assignee, seen_status = inc.get("assigned_to"), inc.get("status")
+    reopen_note = _reopen_note(inc) if seen_status == "closed" and patch.get("status") not in (None, "closed") else None
     try:
-        # Written only if the assignee is still the one the check saw.
-        result = await incidents(db).patch(incident_id, patch, expected_assignee=inc["assigned_to"])
+        # Written only if the assignee and the status are still the ones the
+        # check saw.
+        result = await incidents(db).patch(incident_id, patch, expected_assignee=seen_assignee,
+                                           expected_status=seen_status)
     except StaleIncident:
-        raise HTTPException(status_code=409, detail="Incident was reassigned meanwhile, reload and retry") from None
+        raise HTTPException(status_code=409, detail="Incident changed meanwhile, reload and retry") from None
     if result is None:
         raise HTTPException(status_code=404, detail="Incident not found")
+    # A reopen clears the verdict; the old one is kept as a note. A second
+    # write: if it fails, the reopen stands and the note is missing.
+    if reopen_note:
+        await incidents(db).add_note(incident_id, reopen_note, user.username)
+        result = await _load_incident(incident_id, db)
     return result
 
 

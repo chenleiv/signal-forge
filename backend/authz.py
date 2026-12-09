@@ -24,6 +24,8 @@ ALERT_OWNER_CHANGED = "This alert's owner changed since you loaded it"
 # Past store.MAX_TAKEN_ALERTS a new take is refused, so no taken alert is
 # ever dropped. The number matches the cap (tests check both).
 INVESTIGATION_FULL = "100 alerts are under investigation; close some before taking more"
+CASE_CLOSED = "This case is already closed"
+CASE_STATUS_CHANGED = "This case's status changed since you loaded it"
 
 _UNSET = object()
 
@@ -64,10 +66,15 @@ def check_assignment(user: CurrentUser, incident: dict, new_assignee: object) ->
 def check_incident_patch(user: CurrentUser, incident: dict, body: dict) -> dict:
     """Validate and authorize a PATCH /api/incidents/{id} body against the
     incident's CURRENT state. Every field is checked; if any check fails the
-    whole request is rejected. Returns the fields to apply.
+    whole request is rejected. Returns the fields to apply (status and
+    assigned_to; the route adds the close fields).
 
     An `assigned_to` equal to the current value is a no-op (clients may send
     the whole object back) and needs no permission; other fields still do.
+
+    After the 422 and 403 checks, two conflicts (409, nothing changes): an
+    `expected_status` that differs from the case's status, and closing a
+    case that is already closed (it would overwrite the verdict).
     """
     patch: dict = {}
 
@@ -84,6 +91,12 @@ def check_incident_patch(user: CurrentUser, incident: dict, body: dict) -> dict:
     if new_assignee is not _UNSET and new_assignee != incident.get("assigned_to"):
         check_assignment(user, incident, new_assignee)
         patch["assigned_to"] = new_assignee
+
+    expected_status = body.get("expected_status")
+    if expected_status is not None and expected_status != incident.get("status"):
+        raise HTTPException(status_code=409, detail=CASE_STATUS_CHANGED)
+    if status == "closed" and incident.get("status") == "closed":
+        raise HTTPException(status_code=409, detail=CASE_CLOSED)
 
     return patch
 

@@ -89,6 +89,21 @@ def alert_summary_problem(summary: str) -> Optional[str]:
     return None
 
 
+Verdict = Literal["true_positive", "false_positive", "benign"]
+
+
+def _trimmed_summary(summary: Optional[str]) -> Optional[str]:
+    """A close summary trimmed and checked (alerts and cases share the rule);
+    blank becomes None. Raises ValueError (422) when refused."""
+    if summary is None:
+        return None
+    trimmed = summary.strip()
+    problem = alert_summary_problem(trimmed)
+    if problem:
+        raise ValueError(problem)
+    return trimmed or None
+
+
 class AlertPatch(_Body):
     """Take ("acknowledged") or close ("dismissed"). A close may carry a
     verdict and a short summary; neither is allowed with any other status.
@@ -99,7 +114,7 @@ class AlertPatch(_Body):
     sent and differs from the alert's current owner the change is refused
     (409, authz.check_alert_patch). When it is left out nothing is checked."""
     status: Literal["acknowledged", "dismissed"]
-    verdict: Optional[Literal["true_positive", "false_positive", "benign"]] = None
+    verdict: Optional[Verdict] = None
     summary: Optional[StrictStr] = Field(None, max_length=_ALERT_SUMMARY_RAW_MAX)
     expected_owner: Optional[StrictStr] = Field(None, max_length=MAX_SHORT)
 
@@ -113,11 +128,7 @@ class AlertPatch(_Body):
         if self.status != "dismissed" and (self.verdict is not None or self.summary is not None):
             raise ValueError("verdict and summary are allowed only with status dismissed")
         if self.summary is not None:
-            trimmed = self.summary.strip()
-            problem = alert_summary_problem(trimmed)
-            if problem:
-                raise ValueError(problem)
-            self.summary = trimmed or None
+            self.summary = _trimmed_summary(self.summary)
         return self
 
 
@@ -216,12 +227,40 @@ class RulePatch(_Patch):
 
 # ── Incidents ─────────────────────────────────────────────────
 
+IncidentStatus = Literal["open", "investigating", "contained", "closed"]
+
+
 class IncidentPatch(_Patch):
     """Values are checked by authz.check_incident_patch, with the caller's
-    permissions, so status is not a Literal here."""
-    nullable: ClassVar[frozenset[str]] = frozenset({"assigned_to"})  # null unassigns
+    permissions, so status is not a Literal here.
+
+    Closing (status "closed") may carry a verdict and a short summary, with
+    the alert close rules (280 code points after trimming, no control,
+    format or separator characters except the zero width joiner). They are
+    optional for API clients; the UI always sends a verdict. They are refused
+    (422) with any other status or without one, before the incident is
+    looked up, so an invalid body is a 422 even for an unknown incident.
+
+    `expected_status` is the status the caller saw. When it is sent and
+    differs from the case's current status the change is refused (409,
+    authz.check_incident_patch). When it is left out nothing is checked."""
+    # null unassigns; a null verdict or summary is the same as leaving it out.
+    nullable: ClassVar[frozenset[str]] = frozenset({"assigned_to", "verdict", "summary"})
     status: Optional[StrictStr] = Field(None, max_length=MAX_SHORT)
     assigned_to: Optional[StrictStr] = Field(None, max_length=MAX_SHORT)
+    verdict: Optional[Verdict] = None
+    summary: Optional[StrictStr] = Field(None, max_length=_ALERT_SUMMARY_RAW_MAX)
+    expected_status: Optional[IncidentStatus] = None
+
+    @model_validator(mode="after")
+    def _close_fields(self):
+        if self.status != "closed" and (self.verdict is not None or self.summary is not None):
+            raise ValueError("verdict and summary are allowed only with status closed")
+        # Assigning marks a field as set, so only when one was sent: changes()
+        # must not grow a summary the body did not have.
+        if self.summary is not None:
+            self.summary = _trimmed_summary(self.summary)
+        return self
 
 
 class IncidentFromIp(_Body):
