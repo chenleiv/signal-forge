@@ -41,6 +41,12 @@ def _incident_to_dict(inc: Incident) -> dict:
             for n in inc.notes
         ],
         "completed_tasks": [t.task_index for t in inc.tasks],
+        "verdict": inc.verdict,
+        "summary": inc.summary,
+        "closed_by": inc.closed_by,
+        "closed_at": inc.closed_at.isoformat()
+        if isinstance(inc.closed_at, datetime)
+        else inc.closed_at,
     }
 
 
@@ -96,20 +102,30 @@ class StaleIncident(Exception):
     """The incident's assignee changed between the permission check and the write."""
 
 
+INCIDENT_PATCH_FIELDS = ("status", "assigned_to", "verdict", "summary", "closed_by", "closed_at")
+
+
 async def db_patch_incident(
-    session: AsyncSession, incident_id: str, patch: dict, *, expected_assignee: str | None
+    session: AsyncSession, incident_id: str, patch: dict, *, expected_assignee: str | None,
+    expected_status: str | None = None,
 ) -> dict | None:
     """Apply `patch` only if the incident is still assigned to `expected_assignee`
-    (the value the permission check saw): a single conditional UPDATE, so two
-    analysts cannot both take the same incident. Raises StaleIncident if it moved."""
-    values = {k: patch[k] for k in ("status", "assigned_to") if k in patch}
+    and, when given, still has `expected_status` (the values the permission
+    check saw): a single conditional UPDATE, so two analysts cannot both take
+    or both close the same incident. Raises StaleIncident if it moved."""
+    values = {k: patch[k] for k in INCIDENT_PATCH_FIELDS if k in patch}
+    if isinstance(values.get("closed_at"), str):
+        values["closed_at"] = datetime.fromisoformat(values["closed_at"])
     values["updated_at"] = datetime.now(timezone.utc)
-    same_assignee = (
+    conditions = [
+        Incident.id == incident_id,
         Incident.assigned_to.is_(None) if expected_assignee is None
-        else Incident.assigned_to == expected_assignee
-    )
+        else Incident.assigned_to == expected_assignee,
+    ]
+    if expected_status is not None:
+        conditions.append(Incident.status == expected_status)
     result = await session.execute(
-        update(Incident).where(Incident.id == incident_id, same_assignee).values(**values)
+        update(Incident).where(*conditions).values(**values)
     )
     # ORM-enabled UPDATE: cached Incident objects are synchronized too.
     await session.commit()

@@ -417,6 +417,11 @@ def _create_incident(trigger: dict) -> None:
         "mitre_tags": MITRE_MAP.get(attack_type, []),
         "notes": [],
         "completed_tasks": [],
+        # A rule-made case may start closed; it has no verdict ("No verdict").
+        "verdict": None,
+        "summary": None,
+        "closed_by": None,
+        "closed_at": None,
     })
 
 

@@ -22,6 +22,12 @@ class Incident(Base):
     assigned_to:   Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     created_at:    Mapped[datetime]      = mapped_column(TIMESTAMP(timezone=True), nullable=False)
     updated_at:    Mapped[datetime]      = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    # Set when the case is closed, cleared when it is reopened (migration 009).
+    # NULL on cases closed before verdicts were recorded.
+    verdict:       Mapped[Optional[str]]      = mapped_column(String(20), nullable=True)
+    summary:       Mapped[Optional[str]]      = mapped_column(Text, nullable=True)
+    closed_by:     Mapped[Optional[str]]      = mapped_column(String(100), nullable=True)
+    closed_at:     Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
 
     notes:  Mapped[list[Note]]          = relationship("Note", back_populates="incident", cascade="all, delete-orphan")
     tasks:  Mapped[list[IncidentTask]]  = relationship("IncidentTask", back_populates="incident", cascade="all, delete-orphan")
