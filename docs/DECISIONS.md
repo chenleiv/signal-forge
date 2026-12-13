@@ -16,6 +16,133 @@ to anything listed here.
 
 ---
 
+## 2026-12-09 · Close a case with a verdict and a short summary
+
+**Decision.** Closing a case records a verdict and a summary, as closing an
+alert does (2026-11-30). Owner decisions D1 to D7 (branch
+`case-close-verdict`):
+- **D1, alerts untouched.** Closing a case does not close any alert. There is
+  no stored link: a case is per source IP (`build_incident_for_ip`), Create
+  Case from an alert returns the open case for that IP, so one case can cover
+  many alerts, and alerts live in memory and are evicted. The two verdicts
+  are independent and use the same values.
+- **D2, storage.** Migration `009_incident_close_verdict.py` adds four
+  nullable columns to `incidents`: `verdict` (String 20), `summary` (Text),
+  `closed_by` (String 100), `closed_at` (timestamptz). Additive only: no
+  default, no data written, so startup changes no stored data. The in-memory
+  store and rule-made incidents carry the same four keys. Both storages
+  return them on every case.
+- **D3, older cases.** Cases closed before this change (and rule-made cases
+  created closed) keep `null` in all four. The case shows "No verdict" and
+  "Closed before verdicts were recorded."; the list shows "No verdict". No
+  backfill.
+- **D4, reopen.** Any status other than `closed` on a closed case clears the
+  four fields. The previous closure is kept as a note by the person who
+  reopened it, with the server's exact text: "Reopened. Previous verdict:
+  {label}. Closed by {user} at {ISO time}. Summary: {summary}" (parts left
+  out when missing; no note when there is nothing to keep). The note is a
+  second write after the status write (`routers/incidents.py`), so if it
+  fails the reopen stands without the note. Demo mode writes the same note
+  (`threat.models.reopenNote`).
+- **D5, verdict optional in the API, required in the UI.** `{"status":
+  "closed"}` alone still works (existing API clients and tests); the dialog
+  never sends a close without a verdict.
+- **D6, conflicts.** An optional `expected_status` (one of the four statuses,
+  else `422`; `null` is refused). When it differs from the case's status the
+  answer is `409` "This case's status changed since you loaded it".
+  Closing a closed case is `409` "This case is already closed" (it would
+  overwrite the verdict; before, it was a silent `200`). Separately, the
+  write is now conditional on the status the check saw as well as the
+  assignee (memory and a single conditional `UPDATE`); that race answers
+  `409` "Incident changed meanwhile, reload and retry" (was "Incident was
+  reassigned meanwhile, reload and retry"). The UI sends `expected_status` on
+  Close and on a reopen, not on other status changes.
+- **D7, exports.** No change.
+- **Validation** (`schemas.IncidentPatch`). `verdict` and `summary` only with
+  `status` `closed`; the summary rules are the alerts' (shared
+  `_trimmed_summary`): 280 code points after trimming, 1000 raw, `Cc`, `Cf`,
+  `Zl`, `Zp` refused except U+200D. All checked before the route runs.
+- **Order of answers** for `PATCH /api/incidents/{id}`: `403` "Read-only
+  demo" (middleware, demo mode), `401`, `422` body (new fields), `429`
+  (`WRITE_LIMIT`, 30 a minute per client IP for the route; a `422` is not
+  counted), `404`, `422` unknown status (unchanged), `403` (not the assignee,
+  a manager or an admin), `409` `expected_status`, `409` already closed,
+  `409` changed meanwhile. Who may close is unchanged: the assignee, a
+  manager or an admin; an analyst takes an unassigned case first.
+- **UI.** The "closed" status button opens the alert Close dialog
+  (`close-alert-dialog`, now with optional `heading`, `description` and
+  `confirmLabel` inputs; the alert defaults are unchanged), rendered by the
+  incidents page outside the drawer, whose `transform` would trap a fixed
+  backdrop. Errors as for the alerts' Close: `422` stays open with the
+  server's reason; `429` ("Too many requests. Wait a moment, then try
+  again."), a `5xx` or a network error ("Could not close the case. Try
+  again.") stay open with the typed summary; `403` and `409` close it, show
+  the server's reason in the polite toast and reload the list (the drawer
+  gets the reloaded case); `404` says "This case is no longer available; the
+  list was reloaded", reloads and closes the drawer. Focus returns to the
+  "closed" button while its drawer is open, else to the case table
+  (`tabindex="-1"`). The case shows a Resolution section (a labelled region:
+  the verdict as a text badge, "Closed by {name} · {time}", the summary at
+  13px, wrapping), a timeline entry "Closed as {verdict} by {name}", and the
+  list a verdict badge next to "closed". Text in the new parts is at least
+  12px; dialog controls are 32px, 44px at `$tablet` and below (the dialog's
+  existing rule).
+- **Demo mode.** `DemoSimulatorService` checks `checkIncidentPatchBody`
+  (`422`) before the case, then `canPatchIncident` (`403`, then the two
+  `409`s), and stores the verdict, trimmed summary, demo user and time in the
+  browser until a reload.
+- **Permission matrix.** 24 new rows: close case with verdict and summary
+  (self, other, none), close closed case (self, other), close case with a
+  stale expected status, reopen closed case (self, other). Both runners read
+  a new optional `incident_status` that closes the incident fixture first.
+
+**Reason.** A closed case should say what the analyst concluded and why, as
+closed alerts do, and survive in the database with the case.
+
+**Alternatives rejected.**
+- Closing the IP's open alerts with the case's verdict (D1 option B):
+  per-alert ownership could refuse part of it, and the verdicts would mean
+  different things. Storing an `alert_id` on cases (option C): a migration
+  for a link that only some cases have and whose alert is often gone.
+- Writing the summary only as a note (D2 option B): no structured verdict,
+  no badge, nothing to validate as a field.
+- Keeping the verdict while a case is open again (D4 option B): an open case
+  would show a verdict. Making closed final (option C): changes current
+  behavior.
+- A required verdict in the API: breaks existing clients and tests.
+- Rendering the dialog inside the drawer: the drawer's transform makes it
+  the containing block of a fixed element.
+
+**Known limits.**
+- A status change other than Close or reopen still sends no
+  `expected_status`, so a case closed by someone else meanwhile can be
+  reopened by a stale click (the note keeps the verdict). Sending it on
+  every status change would change `incidents.update-failure.spec.ts`
+  (exact request body), which needs the owner's approval.
+- The reopen note is a second write (above).
+- The status buttons that open the dialog keep their existing size (9px
+  text, about 22px tall on desktop, 32px on phones); not changed here.
+
+**Not verified.** Migration 009 on Postgres (tests run Alembic on SQLite
+and the app on SQLite); screen reader output for the Resolution section and
+the dialog's case texts; real iOS and Android.
+
+Tests: new `backend/tests/test_incident_close_verdict.py` (memory and
+database), `backend/tests/test_migration_009.py` (Alembic upgrade and
+downgrade on a SQLite file, rows kept),
+`frontend/src/app/core/auth/permissions.incident-close.spec.ts`,
+`frontend/src/app/core/services/demo-simulator.case-close.spec.ts`,
+`frontend/src/app/features/alerts/close-alert-dialog/close-alert-dialog.case.spec.ts`,
+`frontend/src/app/features/incidents/incidents.close-verdict.spec.ts`,
+`frontend/src/app/features/incidents/incident-detail/incident-detail.close-verdict.spec.ts`,
+`frontend/e2e/incidents-close.e2e.ts` (sizes measured after the finite
+animations in the drawer and the dialog end). Changed with the owner's
+approval, to read the optional `incident_status` only (no assertion
+changed): `backend/tests/test_permission_matrix.py`,
+`frontend/src/app/core/auth/permissions.matrix.spec.ts`.
+
+---
+
 ## 2026-12-06 · Alert rows open in place; the drawer stays behind Full details
 
 **Decision.** On the alerts page a click on a row opens it in place instead
