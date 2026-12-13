@@ -84,7 +84,7 @@ describe('Incidents: a failed incident update', () => {
     investigating.click();
     f.detectChanges();
 
-    expect(store.patchIncident).toHaveBeenCalledWith('INC-7', { status: 'investigating' });
+    expect(store.patchIncident).toHaveBeenCalledWith('INC-7', { status: 'investigating', expected_status: 'open' });
     expect(toast(f)).toBe('Could not update INC-7. Please try again.');
     expect((f.nativeElement.querySelector('.status-btn.active') as HTMLElement).textContent?.trim()).toBe('open');
     expect(f.componentInstance.incidents()[0].status).toBe('open');

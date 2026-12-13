@@ -189,6 +189,19 @@ describe('Incidents: close a case with a verdict', () => {
     expect(document.activeElement).toBe(el(f).querySelector('.inc-table'));
   });
 
+  it('a stale status click gets 409: the reason is shown and the case reloads', async () => {
+    store.patchIncident.mockReturnValue(fail(409, "This case's status changed since you loaded it"));
+    const f = open();
+    list = [{ ...CLOSED, closed_by: 'bob' }];   // someone else closed it meanwhile
+    [...el(f).querySelectorAll<HTMLButtonElement>('.status-btn')].find(b => b.textContent?.trim() === 'contained')!.click();
+    await settle(f);
+    expect(store.patchIncident).toHaveBeenCalledWith('INC-7', { status: 'contained', expected_status: 'investigating' });
+    expect(toast(f)).toBe("Could not update INC-7: This case's status changed since you loaded it");
+    expect(store.fetchIncidents).toHaveBeenCalledTimes(2);
+    expect(f.componentInstance.selected()?.status).toBe('closed');
+    expect(el(f).querySelector('.resolution .verdict-badge')!.textContent!.trim()).toBe('False positive');
+  });
+
   it('an analyst who may not work on the case cannot open the dialog', async () => {
     list = [{ ...INCIDENT, assigned_to: 'bob' }];
     const f = open(ANALYST);

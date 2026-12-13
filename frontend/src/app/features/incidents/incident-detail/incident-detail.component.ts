@@ -79,6 +79,9 @@ export class IncidentDetailComponent {
   /** The "closed" status button was pressed: the page asks for a verdict.
    *  Carries the button, so focus can return to it. */
   closeRequested = output<HTMLElement | null>();
+  /** A status or assignee change got 409 (the case changed meanwhile): the
+   *  page reloads the list so the drawer shows the current case. */
+  conflict       = output<void>();
 
   // ── public signals ────────────────────────────────────────────
   notes          = signal<IncidentNote[]>([]);
@@ -169,16 +172,16 @@ export class IncidentDetailComponent {
   // Every handler re-checks its permission: aria-disabled controls stay clickable.
   updateStatus(status: IncidentStatus, event?: Event) {
     const current = this.incident()?.status;
-    if (!this.work().allowed || current === status) return;
+    if (!current || !this.work().allowed || current === status) return;
     if (status === 'closed') {
       // Closing asks for a verdict first (the page shows the dialog).
       const button = event?.currentTarget;
       this.closeRequested.emit(button instanceof HTMLElement ? button : null);
       return;
     }
-    // A reopen clears the verdict: send the status shown, so a case changed
-    // meanwhile is a 409 instead of a silent reopen.
-    this.patchAndEmit(current === 'closed' ? { status, expected_status: 'closed' } : { status });
+    // Every status change sends the status shown, so a case changed meanwhile
+    // (closed by someone else, for example) is a 409, not a silent change.
+    this.patchAndEmit({ status, expected_status: current });
   }
 
   updateAssignee(value: string) {
@@ -265,6 +268,7 @@ export class IncidentDetailComponent {
           const select = this.assigneeSelect()?.nativeElement;
           if (select) select.value = this.incident()?.assigned_to ?? '';
           this.updateFailed.emit(this.failureMessage(inc.id, err));
+          if (err?.status === 409) this.conflict.emit();
         },
       });
   }

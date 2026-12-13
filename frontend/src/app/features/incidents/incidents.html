@@ -104,7 +104,8 @@
       (closed)="close()"
       (incidentChange)="onIncidentChange($event)"
       (updateFailed)="showToast($event)"
-      (closeRequested)="openCloseCase($event)" />
+      (closeRequested)="openCloseCase($event)"
+      (conflict)="reloadAfterConflict()" />
   </div>
 
   <!-- Outside the drawer: its transform would trap the fixed backdrop. -->

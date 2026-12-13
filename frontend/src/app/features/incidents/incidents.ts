@@ -221,6 +221,12 @@ export class Incidents {
   readonly severityColor = (sev: string) => SEVERITY_COLORS[sev] ?? 'var(--c-muted)';
   readonly verdictLabel = (v: AlertVerdict | null | undefined) => (v ? ALERT_VERDICT_LABELS[v] : 'No verdict');
 
+  /** A change was refused because the case changed meanwhile (409): show
+   *  the current case now instead of at the next 30-second refresh. */
+  reloadAfterConflict() {
+    this.refreshList();
+  }
+
   // ── Close a case with a verdict ───────────────────────────────
 
   /** The case's "closed" status button: ask for a verdict and a summary. */

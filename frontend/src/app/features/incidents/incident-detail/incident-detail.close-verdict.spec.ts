@@ -100,6 +100,14 @@ describe('IncidentDetailComponent: verdict on a closed case', () => {
     expect(store.patchIncident).not.toHaveBeenCalled();
   });
 
+  it('every status change sends the status shown', () => {
+    const f = create({ ...BASE, status: 'investigating' });
+    const contained = [...(f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.status-btn')]
+      .find(b => b.textContent?.trim() === 'contained')!;
+    contained.click();
+    expect(store.patchIncident).toHaveBeenCalledWith('INC-1', { status: 'contained', expected_status: 'investigating' });
+  });
+
   it('a reopen sends the status shown, so a change meanwhile is a 409', () => {
     const f = create({ ...BASE, status: 'closed', verdict: 'benign', closed_by: 'alice' });
     const open = [...(f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.status-btn')]
