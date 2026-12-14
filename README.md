@@ -394,7 +394,8 @@ only. Managers have no extra rights over other users' hunts. The saved hunts lis
 Denied actions return `403` with a clear message. Every field of a request is checked against the incident's
 current state; the write is conditional on the assignee and the status the check saw (`409` if either changed).
 Closing a case (with its verdict) follows the status rule: the assignee, a manager or an admin; an analyst takes an
-unassigned case first. A closed case can be reopened by the same people.
+unassigned case first. A closed case can be reopened by the same people. The UI sends `expected_status` with
+every status change, so a click on a case that changed meanwhile gets `409` and the list reloads.
 For an alert, "own" means `owner` is the caller; a closed alert gets `409` for everyone. Alerts live in memory only
 (see "Alert storage" below), and the owner check and the write run as one step only on a single uvicorn worker, so
 `WEB_CONCURRENCY` must not be set (see the Deployment checklist).

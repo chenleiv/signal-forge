@@ -56,7 +56,15 @@ alert does (2026-11-30). Owner decisions D1 to D7 (branch
   assignee (memory and a single conditional `UPDATE`); that race answers
   `409` "Incident changed meanwhile, reload and retry" (was "Incident was
   reassigned meanwhile, reload and retry"). The UI sends `expected_status` on
-  Close and on a reopen, not on other status changes.
+  every status change (Close, reopen and the other status buttons; owner
+  decision), so a stale click on a case changed meanwhile is a `409`, not a
+  silent change; a `409` on a status or assignee change shows the reason
+  and reloads the list, so the drawer shows the current case.
+- **Status buttons.** The buttons that open the dialog, and the other status
+  buttons, follow the sizing rules: 12px text (capitalized instead of 9px
+  spaced uppercase, so "Investigating" fits a 500px drawer), at least 32px
+  tall, 44px at `$tablet` and below; on phones they still wrap two per
+  line, with no sideways overflow.
 - **D7, exports.** No change.
 - **Validation** (`schemas.IncidentPatch`). `verdict` and `summary` only with
   `status` `closed`; the summary rules are the alerts' (shared
@@ -114,14 +122,9 @@ closed alerts do, and survive in the database with the case.
   the containing block of a fixed element.
 
 **Known limits.**
-- A status change other than Close or reopen still sends no
-  `expected_status`, so a case closed by someone else meanwhile can be
-  reopened by a stale click (the note keeps the verdict). Sending it on
-  every status change would change `incidents.update-failure.spec.ts`
-  (exact request body), which needs the owner's approval.
 - The reopen note is a second write (above).
-- The status buttons that open the dialog keep their existing size (9px
-  text, about 22px tall on desktop, 32px on phones); not changed here.
+- `expected_status` guards status changes only; an assignee change still
+  relies on the server's own check of the assignee it saw.
 
 **Not verified.** Migration 009 on Postgres (tests run Alembic on SQLite
 and the app on SQLite); screen reader output for the Resolution section and
@@ -135,11 +138,14 @@ downgrade on a SQLite file, rows kept),
 `frontend/src/app/features/alerts/close-alert-dialog/close-alert-dialog.case.spec.ts`,
 `frontend/src/app/features/incidents/incidents.close-verdict.spec.ts`,
 `frontend/src/app/features/incidents/incident-detail/incident-detail.close-verdict.spec.ts`,
-`frontend/e2e/incidents-close.e2e.ts` (sizes measured after the finite
-animations in the drawer and the dialog end). Changed with the owner's
-approval, to read the optional `incident_status` only (no assertion
-changed): `backend/tests/test_permission_matrix.py`,
-`frontend/src/app/core/auth/permissions.matrix.spec.ts`.
+`frontend/e2e/incidents-close.e2e.ts` (sizes of the dialog, the Resolution
+section and the status buttons, measured after the finite animations in
+the drawer and the dialog end, on phone, tablet and desktop). Changed with
+the owner's approval, to read the optional `incident_status` only (no
+assertion changed): `backend/tests/test_permission_matrix.py`,
+`frontend/src/app/core/auth/permissions.matrix.spec.ts`. Changed with the
+owner's approval, only the expected request body (the new
+`expected_status: 'open'`): `incidents.update-failure.spec.ts`.
 
 ---
 
