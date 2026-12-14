@@ -165,6 +165,30 @@ test('a failed close keeps the dialog and the summary for a retry', async ({ pag
   await expect(dialog(page).getByRole('textbox', { name: /Summary/ })).toHaveValue('Internal test');
 });
 
+test('status buttons have 12px text, are 32px tall (44px on touch) and fit the drawer', async ({ page, isMobile }) => {
+  await stubIncidents(page);
+  await openCase(page, OPEN_CASE.id);
+  const min = isMobile ? 44 : 32;
+  const width = page.viewportSize()!.width;
+  const drawerBox = (await drawer(page).boundingBox())!;
+  const right = Math.min(width, drawerBox.x + drawerBox.width);
+
+  const buttons = await drawer(page).locator('.status-btn').all();
+  expect(buttons.length).toBe(4);
+  for (const b of buttons) {
+    const box = (await b.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(min);
+    expect(box.x).toBeGreaterThanOrEqual(drawerBox.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(right + 0.5);
+    expect(await b.evaluate(e => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(12);
+    // The label is not cut: no text wider than its button.
+    expect(await b.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  expect(await drawer(page).locator('.status-bar').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+    .toBeLessThanOrEqual(0);
+});
+
 test('dialog controls are 32px, 44px on touch; the resolution fits and its text is at least 12px', async ({ page, isMobile }) => {
   const long = { ...CLOSED_CASE, summary: LONG_SUMMARY };
   await stubIncidents(page, [OPEN_CASE, long, OLD_CLOSED_CASE]);
