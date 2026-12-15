@@ -17,7 +17,7 @@ The public demo is read-only (every write except login and logout returns `403`)
 - **AI Analysis** — per-IP threat summaries generated through the Groq API (temperature 0.2), displayed inline in the
   detail panel with a label: AI-generated, may be wrong, written only from the address's recorded events. The first
   summary per address is cached in memory until a restart
-- **Incidents** — incident log with split-view details, status tracking, response tasks, notes, and ownership (assignee)
+- **Incidents** — incident log with split-view details, status tracking, response tasks, notes, and ownership (assignee); closing a case asks for a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, shown on the case, in its timeline and in the list. Reopening clears the verdict and keeps it as a note
 - **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), close it with a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All). A row opens in place with the alert's facts, risk factors, Create Case and the IP pivots, so you can work through the queue without leaving the list; Full details opens the side drawer with the timeline
 - **Detection Rules** — condition-based rules that raise alerts, open incidents, or block IPs (`ip =` takes one exact
   address, `422` otherwise; `ip contains` matches part of an address; there are no ranges)
@@ -264,7 +264,7 @@ All endpoints require a session except those marked *public*. Role requirements 
 | DELETE | `/api/users/{username}` | Delete a user (soft delete; never the admin account, `403`; not yourself, `409`) | admin |
 | GET | `/api/stats` | Aggregated chart data | any user |
 | GET | `/api/incidents` | Incident list | any user |
-| PATCH | `/api/incidents/{id}` | Change status / assignee | see matrix |
+| PATCH | `/api/incidents/{id}` | Change status / assignee. Close (`{"status": "closed"}`) may carry `verdict` (`true_positive`, `false_positive` or `benign`) and `summary` (at most 280 characters after trimming), and sets `closed_by` and `closed_at`; any other status on a closed case clears the four fields and adds a note with them. Optional `expected_status` (the status the caller saw). `422` on an invalid body (before `404`); `409` on closing a closed case; `409` when `expected_status` does not match | see matrix |
 | POST | `/api/incidents/{id}/notes` | Add a note | assignee, manager or admin |
 | PATCH | `/api/incidents/{id}/tasks` | Update completed response tasks | assignee, manager or admin |
 | POST | `/api/incidents/from-ip` | Open a case for an IP (assigned to the creator) | any user |
@@ -392,7 +392,10 @@ For the findings, fixes, accepted risks and how to verify them, see [docs/SECURI
 For a saved hunt, "own" means `created_by` is the caller; a hunt with no `created_by` can be deleted by the admin
 only. Managers have no extra rights over other users' hunts. The saved hunts list is shared and shows every owner.
 Denied actions return `403` with a clear message. Every field of a request is checked against the incident's
-current state; with a database, the write is conditional on the assignee the check saw (`409` if it changed).
+current state; the write is conditional on the assignee and the status the check saw (`409` if either changed).
+Closing a case (with its verdict) follows the status rule: the assignee, a manager or an admin; an analyst takes an
+unassigned case first. A closed case can be reopened by the same people. The UI sends `expected_status` with
+every status change, so a click on a case that changed meanwhile gets `409` and the list reloads.
 For an alert, "own" means `owner` is the caller; a closed alert gets `409` for everyone. Alerts live in memory only
 (see "Alert storage" below), and the owner check and the write run as one step only on a single uvicorn worker, so
 `WEB_CONCURRENCY` must not be set (see the Deployment checklist).
@@ -528,6 +531,8 @@ check, so the two cannot silently diverge.
   link-local (e.g. `169.254.169.254`), reserved and multicast ranges, and obfuscated forms, are rejected (`422`).
 - Incident status, assignees, notes (non-empty string, max 2000 characters) and completed tasks (unique indexes
   within the incident's playbook) are validated (`422`, never `500`).
+- Close summaries (alerts and cases) are trimmed and limited to 280 characters, counted as code points; control,
+  format and line or paragraph separator characters are refused, except the zero width joiner used in emoji.
 - The blocklist is capped at 1000 entries.
 
 ### Security headers
@@ -595,6 +600,12 @@ SSRF, and demo mode. Security tests are mutation-checked: each check is broken o
   present in `eede244`, the merge of PR #43) on a temporary branch, follow "How to re-measure" in docs/DECISIONS.md
   ("Separate proxy hop counts for HTTP and WebSocket"), record the result there, then remove it again.
 - Never commit `backend/.env` or the local SQLite database (both are git-ignored; the database holds password hashes).
+- **Migrations** run at startup (`alembic upgrade head`) when `DATABASE_URL` is set; a failed migration stops the
+  server. Each revision runs in one transaction, so on Postgres a failure leaves the schema as it was. Migration 009
+  only adds four nullable columns to `incidents` (`verdict`, `summary`, `closed_by`, `closed_at`). To undo it, first
+  run `alembic downgrade 008` from `backend/` of this code (it holds the 009 script) with the same `DATABASE_URL`
+  (it drops those columns and the verdicts in them), then deploy the previous code. In the other order the previous
+  code does not start: its startup migration cannot find revision 009.
 
 ---
 

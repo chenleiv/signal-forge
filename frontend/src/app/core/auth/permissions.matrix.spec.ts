@@ -70,8 +70,10 @@ describe('permission matrix (shared with the backend)', () => {
       const owner = { self: people.self.username, other: people.other, none: null }[c.owner ?? 'none'] ?? null;
       user.set(people.self);
       sim.overlay('/api/users', USERS);  // the simulator learns targets' roles from the users list
+      // A case's incident_status (closed) sets the incident's status, as the backend runner does.
+      const incidentStatus = ('incident_status' in c ? c.incident_status : undefined) ?? 'open';
       sim.overlay('/api/incidents', [{
-        id: 'INC-M001', title: 'm', severity: 'high', status: 'open', attack_type: 'SQLi',
+        id: 'INC-M001', title: 'm', severity: 'high', status: incidentStatus, attack_type: 'SQLi',
         source_region: 'US', event_count: 1, assigned_to: owner, created_at: 'x', updated_at: 'x',
         mitre_tags: [], notes: [], completed_tasks: [],
       } as Incident]);

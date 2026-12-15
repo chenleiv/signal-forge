@@ -33,7 +33,9 @@ const characters = (n: number) => `${n} ${n === 1 ? 'character' : 'characters'}`
 const FOCUSABLE ='button:not([disabled]), textarea:not([disabled]), input:not([disabled])';
 
 /**
- * Close an alert with a verdict (required) and a short summary (optional).
+ * Close an alert or a case with a verdict (required) and a short summary
+ * (optional). For an alert, pass `alert`; for anything else (a case), pass
+ * `heading`, `description` and `confirmLabel`. The defaults are the alert's.
  * A modal dialog: focus starts on the verdict choice and stays inside the
  * dialog (Tab and Shift+Tab wrap, even after a click on the backdrop moved
  * focus to the page), Escape or Cancel closes it. The parent
@@ -56,7 +58,12 @@ const FOCUSABLE ='button:not([disabled]), textarea:not([disabled]), input:not([d
 export class CloseAlertDialogComponent {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  readonly alert = input.required<ThreatAlert>();
+  /** The alert being closed; its type, address and message describe it. */
+  readonly alert = input<ThreatAlert | null>(null);
+  readonly heading = input('Close alert');
+  /** Shown under the heading instead of the alert's description. */
+  readonly description = input<string | null>(null);
+  readonly confirmLabel = input('Close alert');
   /** True while the close request is in flight. */
   readonly busy = input(false);
   /** Shown inside the dialog: a server refusal of the body (422), or a

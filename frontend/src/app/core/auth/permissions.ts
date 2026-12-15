@@ -35,6 +35,9 @@ export const DENY_REASONS = {
   alertOwnerChanged: "This alert's owner changed since you loaded it",
   /** backend: authz.INVESTIGATION_FULL (store.MAX_TAKEN_ALERTS taken). */
   investigationFull: '100 alerts are under investigation; close some before taking more',
+  /** backend: authz.CASE_CLOSED and authz.CASE_STATUS_CHANGED. */
+  caseClosed: 'This case is already closed',
+  caseStatusChanged: "This case's status changed since you loaded it",
 } as const;
 
 /** Roles that work on and assign any incident (backend: INCIDENT_LEADS). */
@@ -85,11 +88,14 @@ export function canReassign(user: CurrentUser | null): Decision {
 /**
  * A PATCH /api/incidents/{id} body, checked like the server does: every
  * field against the incident's CURRENT state; any denial denies the request.
+ * After the 403 checks, two conflicts (409): an `expected_status` that is not
+ * the case's status, and closing a case that is already closed. Both need
+ * the case's status; without it they are not checked.
  */
 export function canPatchIncident(
   user: CurrentUser | null,
-  incident: IncidentRef,
-  patch: { status?: unknown; assigned_to?: string | null },
+  incident: IncidentRef & Partial<Pick<Incident, 'status'>>,
+  patch: { status?: unknown; assigned_to?: string | null; expected_status?: unknown },
 ): Decision {
   if ('status' in patch) {
     const d = canWorkOnIncident(user, incident);
@@ -99,7 +105,52 @@ export function canPatchIncident(
     const d = canAssign(user, incident, patch.assigned_to ?? null);
     if (!d.allowed) return d;
   }
-  return user ? ALLOW : deny(DENY_REASONS.notAuthenticated);
+  if (!user) return deny(DENY_REASONS.notAuthenticated);
+  if (incident.status !== undefined) {
+    const expected = patch.expected_status;
+    if (expected !== undefined && expected !== null && expected !== incident.status) {
+      return { allowed: false, reason: DENY_REASONS.caseStatusChanged, status: 409 };
+    }
+    if (patch.status === 'closed' && incident.status === 'closed') {
+      return { allowed: false, reason: DENY_REASONS.caseClosed, status: 409 };
+    }
+  }
+  return ALLOW;
+}
+
+const INCIDENT_STATUSES: readonly unknown[] = ['open', 'investigating', 'contained', 'closed'];
+
+/**
+ * The shape of a PATCH /api/incidents/{id} body (backend: schemas.IncidentPatch):
+ * a verdict and a summary only with status closed, a known verdict, a
+ * summary within the alert rules, and a known expected_status. A denial
+ * here is a 422, answered before the incident is looked up, as on the server.
+ */
+export function checkIncidentPatchBody(body: Record<string, unknown>): Decision {
+  const invalid = (reason: string): Decision => ({ allowed: false, reason, status: 422 });
+  const { status, verdict, summary } = body;
+  const hasVerdict = verdict !== undefined && verdict !== null;
+  const hasSummary = summary !== undefined && summary !== null;
+  if (hasVerdict && !(ALERT_VERDICTS as readonly unknown[]).includes(verdict)) {
+    return invalid('verdict must be one of: true_positive, false_positive, benign');
+  }
+  if (hasSummary) {
+    if (typeof summary !== 'string') return invalid('summary must be a string');
+    if (summaryLength(summary) > ALERT_SUMMARY_RAW_MAX) {
+      return invalid(`String should have at most ${ALERT_SUMMARY_RAW_MAX} characters`);
+    }
+  }
+  if ('expected_status' in body && !INCIDENT_STATUSES.includes(body['expected_status'])) {
+    return invalid('expected_status must be one of: open, investigating, contained, closed');
+  }
+  if (status !== 'closed' && (hasVerdict || hasSummary)) {
+    return invalid('verdict and summary are allowed only with status closed');
+  }
+  if (hasSummary) {
+    const problem = alertSummaryProblem((summary as string).trim());
+    if (problem) return invalid(problem);
+  }
+  return ALLOW;
 }
 
 /** Creating users, changing roles, deleting users: admin only. */

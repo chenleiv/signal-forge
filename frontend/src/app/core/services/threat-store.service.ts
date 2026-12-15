@@ -126,8 +126,19 @@ export class ThreatStoreService {
     return this.http.delete<{ ok: boolean }>(`/api/users/${encodeURIComponent(username)}`);
   }
 
-  patchIncident(id: string, patch: { status?: IncidentStatus; assigned_to?: string | null }) {
+  patchIncident(
+    id: string,
+    patch: { status?: IncidentStatus; assigned_to?: string | null; expected_status?: IncidentStatus },
+  ) {
     return this.http.patch<Incident>(`/api/incidents/${id}`, patch);
+  }
+
+  /** Close a case with a verdict and summary. `expectedStatus` is the status
+   *  shown when the dialog opened: a change meanwhile is a 409. */
+  closeIncident(id: string, verdict: AlertVerdict, summary: string | null, expectedStatus: IncidentStatus) {
+    return this.http.patch<Incident>(
+      `/api/incidents/${id}`, { status: 'closed', verdict, summary, expected_status: expectedStatus },
+    );
   }
 
   addIncidentNote(id: string, text: string) {

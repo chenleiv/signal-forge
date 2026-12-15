@@ -4,7 +4,7 @@
     "{self}": "the caller's username",
     "{other}": "another user: bob for an analyst or admin, alice (an analyst) for a manager",
     "{third}": "a third user",
-    "{incident}": "an SQLi incident whose assignee is given by 'owner' (self / other / none)",
+    "{incident}": "an SQLi incident whose assignee is given by 'owner' (self / other / none); a case's optional 'incident_status' (closed) closes it first, without a verdict",
     "{alert}": "an existing alert: new when 'owner' is null or none, else taken (acknowledged) by the owner (self / other); a case's optional 'alert_status' (dismissed) sets its status, so the alert is closed; a case's optional 'taken_alerts' is how many alerts are taken in all before the request (the alert itself counts when it is taken; the others are taken by {third}), so 100 fills the taken cap",
     "{rule}": "an existing rule",
     "{hunt}": "a saved hunt whose created_by is given by 'owner' (self / other / none)",
@@ -555,6 +555,327 @@
       "path": "/api/incidents/{incident}",
       "body": {
         "assigned_to": null
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close case with verdict and summary",
+      "role": "analyst",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close case with verdict and summary",
+      "role": "admin",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close case with verdict and summary",
+      "role": "manager",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close case with verdict and summary",
+      "role": "analyst",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "deny"
+    },
+    {
+      "action": "close case with verdict and summary",
+      "role": "admin",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close case with verdict and summary",
+      "role": "manager",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close case with verdict and summary",
+      "role": "analyst",
+      "owner": "none",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "deny"
+    },
+    {
+      "action": "close case with verdict and summary",
+      "role": "admin",
+      "owner": "none",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close case with verdict and summary",
+      "role": "manager",
+      "owner": "none",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "close closed case",
+      "role": "analyst",
+      "owner": "self",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "close closed case",
+      "role": "admin",
+      "owner": "self",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "close closed case",
+      "role": "manager",
+      "owner": "self",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "close closed case",
+      "role": "analyst",
+      "owner": "other",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "deny"
+    },
+    {
+      "action": "close closed case",
+      "role": "admin",
+      "owner": "other",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "close closed case",
+      "role": "manager",
+      "owner": "other",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained"
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "close case with a stale expected status",
+      "role": "analyst",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained",
+        "expected_status": "investigating"
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "close case with a stale expected status",
+      "role": "admin",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained",
+        "expected_status": "investigating"
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "close case with a stale expected status",
+      "role": "manager",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "closed",
+        "verdict": "true_positive",
+        "summary": "Confirmed and contained",
+        "expected_status": "investigating"
+      },
+      "expect": "conflict"
+    },
+    {
+      "action": "reopen closed case",
+      "role": "analyst",
+      "owner": "self",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "open",
+        "expected_status": "closed"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "reopen closed case",
+      "role": "admin",
+      "owner": "self",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "open",
+        "expected_status": "closed"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "reopen closed case",
+      "role": "manager",
+      "owner": "self",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "open",
+        "expected_status": "closed"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "reopen closed case",
+      "role": "analyst",
+      "owner": "other",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "open",
+        "expected_status": "closed"
+      },
+      "expect": "deny"
+    },
+    {
+      "action": "reopen closed case",
+      "role": "admin",
+      "owner": "other",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "open",
+        "expected_status": "closed"
+      },
+      "expect": "allow"
+    },
+    {
+      "action": "reopen closed case",
+      "role": "manager",
+      "owner": "other",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": {
+        "status": "open",
+        "expected_status": "closed"
       },
       "expect": "allow"
     },

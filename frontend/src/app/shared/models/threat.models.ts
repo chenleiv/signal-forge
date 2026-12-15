@@ -213,6 +213,16 @@ export interface Incident {
   mitre_tags: string[];
   notes: IncidentNote[];
   completed_tasks: number[];
+  /** Set when the case is closed, cleared when it is reopened; null or
+   *  missing on a case closed without a verdict or before verdicts were
+   *  recorded ("No verdict"). Same values as an alert's verdict. */
+  verdict?: AlertVerdict | null;
+  /** The close summary, trimmed; null when none was given. */
+  summary?: string | null;
+  /** Username of whoever closed the case. */
+  closed_by?: string | null;
+  /** When the case was closed (UTC ISO). */
+  closed_at?: string | null;
 }
 
 export type AlertStatus = 'new' | 'acknowledged' | 'dismissed';
@@ -227,6 +237,21 @@ export const ALERT_VERDICT_LABELS: Record<AlertVerdict, string> = {
   false_positive: 'False positive',
   benign: 'Benign',
 };
+
+/**
+ * The note a reopen adds with the closure it clears, or null when there is
+ * nothing to keep (a case closed before verdicts were recorded). The exact
+ * text of the server's (backend: routers/incidents._reopen_note); the demo
+ * simulator writes it.
+ */
+export function reopenNote(inc: Pick<Incident, 'verdict' | 'summary' | 'closed_by' | 'closed_at'>): string | null {
+  const { verdict, summary, closed_by, closed_at } = inc;
+  if (!verdict && !summary && !closed_by) return null;
+  const parts = [`Reopened. Previous verdict: ${verdict ? ALERT_VERDICT_LABELS[verdict] : 'none'}.`];
+  if (closed_by) parts.push(`Closed by ${closed_by}` + (closed_at ? ` at ${closed_at}.` : '.'));
+  if (summary) parts.push(`Summary: ${summary}`);
+  return parts.join(' ');
+}
 
 /** Close summary limit, in characters (code points) after trimming. */
 export const ALERT_SUMMARY_MAX = 280;

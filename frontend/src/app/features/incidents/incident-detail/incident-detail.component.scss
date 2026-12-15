@@ -87,17 +87,23 @@
   flex-shrink: 0;
 }
 
+// The sizing rules: text 12px, at least 32px tall (44px at $tablet and
+// below, below). Capitalized rather than spaced uppercase, so
+// "Investigating" fits a 500px drawer at 12px.
 .status-btn {
   flex: 1;
-  padding: 5px 6px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 6px;
   border-radius: 3px;
   border: 1px solid $border;
   background: transparent;
   color: $muted;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  line-height: 1.2;
+  text-transform: capitalize;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: all 0.15s;
 
@@ -123,6 +129,63 @@
   color: $muted;
   font-size: 12px;
   flex-shrink: 0;
+}
+
+// ── Resolution (closed cases) ─────────────────────────────────
+// The verdict as a text badge (the label carries the meaning; color only
+// supports it), as on the alerts Closed tab. Text at least 12px, the
+// summary 13px; long words wrap instead of widening the drawer.
+.resolution {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 18px 14px;
+  border-bottom: 1px solid $border;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.resolution-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: $secondary;
+}
+
+.resolution-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.verdict-badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+
+  &.verdict-true_positive  { color: $sev-critical; }
+  &.verdict-false_positive { color: $secondary; }
+  &.verdict-benign         { color: $success; }
+  &.verdict-none           { color: $secondary; border-style: dashed; }
+}
+
+.resolution-meta {
+  margin: 0;
+  font-size: 12px;
+  color: $secondary;
+  overflow-wrap: anywhere;
+}
+
+.resolution-summary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: $text;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 // ── Meta grid ─────────────────────────────────────────────────
@@ -368,6 +431,7 @@
   &:has(.tl-create)::before { background: $secondary; }
   &:has(.tl-note)::before   { background: $purple-fill; }
   &:has(.tl-assign)::before { background: $sev-medium-fill; }
+  &:has(.tl-close)::before  { background: $success; }
 }
 
 .tl-dot { display: none; }
@@ -426,13 +490,17 @@
 }
 
 // ── Tablets and phones ────────────────────────────────────────
-// A 44px close button (touch target).
+// A 44px close button and 44px status buttons (touch targets).
 @media (max-width: $tablet) {
   .close-btn {
     width: 44px;
     height: 44px;
     flex-shrink: 0;
     font-size: 12px;
+  }
+
+  .status-btn {
+    min-height: 44px;
   }
 }
 
@@ -447,7 +515,6 @@
 
   .status-btn {
     flex: 1 1 calc(50% - 6px);
-    min-height: 32px;
   }
 
   .status-arrow {

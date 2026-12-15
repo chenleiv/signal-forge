@@ -16,6 +16,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import {
+  ALERT_VERDICT_LABELS,
+  AlertVerdict,
   Incident,
   IncidentNote,
   IncidentStatus,
@@ -46,7 +48,17 @@ const STATUS_FLOW: IncidentStatus[] = ['open', 'investigating', 'contained', 'cl
 export interface TimelineEntry {
   label: string;
   at: string;
-  type: 'create' | 'status' | 'note' | 'assign';
+  type: 'create' | 'status' | 'note' | 'assign' | 'close';
+}
+
+/** What the Resolution section shows for a closed case. */
+export interface CaseResolution {
+  verdict: AlertVerdict | null;
+  /** "True positive", or "No verdict" for a case closed without one. */
+  verdictLabel: string;
+  summary: string | null;
+  closedBy: string | null;
+  closedAt: string | null;
 }
 
 @Component({
@@ -64,6 +76,12 @@ export class IncidentDetailComponent {
   incidentChange = output<Incident>();
   /** A short message for the user when a status, assignee or task change fails. */
   updateFailed   = output<string>();
+  /** The "closed" status button was pressed: the page asks for a verdict.
+   *  Carries the button, so focus can return to it. */
+  closeRequested = output<HTMLElement | null>();
+  /** A status or assignee change got 409 (the case changed meanwhile): the
+   *  page reloads the list so the drawer shows the current case. */
+  conflict       = output<void>();
 
   // ── public signals ────────────────────────────────────────────
   notes          = signal<IncidentNote[]>([]);
@@ -84,10 +102,29 @@ export class IncidentDetailComponent {
       { label: 'Incident created', at: inc.created_at, type: 'create' },
       ...this.notes().map(n => ({ label: `Note by ${this.displayName(n.author)}`, at: n.at, type: 'note' as const })),
     ];
+    if (inc.status === 'closed' && inc.closed_at) {
+      const by = inc.closed_by ? ` by ${this.displayName(inc.closed_by)}` : '';
+      const label = inc.verdict ? `Closed as ${ALERT_VERDICT_LABELS[inc.verdict]}${by}` : `Closed${by}`;
+      entries.push({ label, at: inc.closed_at, type: 'close' });
+    }
     if (inc.updated_at !== inc.created_at) {
       entries.push({ label: 'Last updated', at: inc.updated_at, type: 'status' });
     }
     return entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  });
+
+  /** The verdict, summary and closer of a closed case; null otherwise. */
+  readonly resolution = computed<CaseResolution | null>(() => {
+    const inc = this.incident();
+    if (!inc || inc.status !== 'closed') return null;
+    const verdict = inc.verdict ?? null;
+    return {
+      verdict,
+      verdictLabel: verdict ? ALERT_VERDICT_LABELS[verdict] : 'No verdict',
+      summary: inc.summary ?? null,
+      closedBy: inc.closed_by ? this.displayName(inc.closed_by) : null,
+      closedAt: inc.closed_at ?? null,
+    };
   });
 
   readonly tasks      = computed(() => RESPONSE_TASKS[this.incident()?.attack_type ?? 'SQLi'] ?? []);
@@ -133,9 +170,18 @@ export class IncidentDetailComponent {
   close() { this.closed.emit(); }
 
   // Every handler re-checks its permission: aria-disabled controls stay clickable.
-  updateStatus(status: IncidentStatus) {
-    if (!this.work().allowed || this.incident()?.status === status) return;
-    this.patchAndEmit({ status });
+  updateStatus(status: IncidentStatus, event?: Event) {
+    const current = this.incident()?.status;
+    if (!current || !this.work().allowed || current === status) return;
+    if (status === 'closed') {
+      // Closing asks for a verdict first (the page shows the dialog).
+      const button = event?.currentTarget;
+      this.closeRequested.emit(button instanceof HTMLElement ? button : null);
+      return;
+    }
+    // Every status change sends the status shown, so a case changed meanwhile
+    // (closed by someone else, for example) is a 409, not a silent change.
+    this.patchAndEmit({ status, expected_status: current });
   }
 
   updateAssignee(value: string) {
@@ -222,6 +268,7 @@ export class IncidentDetailComponent {
           const select = this.assigneeSelect()?.nativeElement;
           if (select) select.value = this.incident()?.assigned_to ?? '';
           this.updateFailed.emit(this.failureMessage(inc.id, err));
+          if (err?.status === 409) this.conflict.emit();
         },
       });
   }

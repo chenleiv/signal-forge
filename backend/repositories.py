@@ -51,11 +51,14 @@ class MemoryIncidents:
         _store.incidents_store.appendleft(incident)
         return incident
 
-    async def patch(self, incident_id: str, patch: dict, *, expected_assignee: str | None) -> dict | None:
+    async def patch(self, incident_id: str, patch: dict, *, expected_assignee: str | None,
+                    expected_status: str | None = None) -> dict | None:
         inc = await self.get(incident_id)
         if inc is None:
             return None
         if inc.get("assigned_to") != expected_assignee:
+            raise StaleIncident(incident_id)
+        if expected_status is not None and inc.get("status") != expected_status:
             raise StaleIncident(incident_id)
         inc.update(patch)
         inc["updated_at"] = _now()
@@ -95,8 +98,10 @@ class DbIncidents:
     async def add(self, incident: dict) -> dict:
         return await db_create_incident(self.db, incident)
 
-    async def patch(self, incident_id: str, patch: dict, *, expected_assignee: str | None) -> dict | None:
-        return await db_patch_incident(self.db, incident_id, patch, expected_assignee=expected_assignee)
+    async def patch(self, incident_id: str, patch: dict, *, expected_assignee: str | None,
+                    expected_status: str | None = None) -> dict | None:
+        return await db_patch_incident(self.db, incident_id, patch, expected_assignee=expected_assignee,
+                                       expected_status=expected_status)
 
     async def set_tasks(self, incident_id: str, tasks: list[int]) -> list[int] | None:
         return await db_update_tasks(self.db, incident_id, tasks)
