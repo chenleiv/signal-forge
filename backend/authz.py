@@ -106,8 +106,10 @@ def check_incident_patch(user: CurrentUser, incident: dict, body: dict) -> dict:
         raise HTTPException(status_code=409, detail=CASE_ASSIGNEE_CHANGED)
     if status == "closed" and incident.get("status") == "closed":
         raise HTTPException(status_code=409, detail=CASE_CLOSED)
-    if ("assigned_to" in patch and incident.get("status") == "closed"
-            and user.role not in INCIDENT_LEADS):
+    # Closed before or after this request: an analyst cannot release and
+    # close in one request either.
+    closed_either_way = "closed" in (incident.get("status"), patch.get("status"))
+    if "assigned_to" in patch and closed_either_way and user.role not in INCIDENT_LEADS:
         raise HTTPException(status_code=409, detail=CASE_CLOSED)
 
     return patch

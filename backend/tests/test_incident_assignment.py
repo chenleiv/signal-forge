@@ -187,6 +187,20 @@ def test_analyst_cannot_release_a_closed_case(make_case, alice):
     assert _get(alice, inc)["assigned_to"] == "alice"
 
 
+def test_analyst_cannot_release_and_close_in_one_request(make_case, alice):
+    inc = make_case("alice")
+    r = alice.patch(f"/api/incidents/{inc}", json={"status": "closed", "assigned_to": None})
+    assert (r.status_code, r.json()["detail"]) == (409, CASE_CLOSED)
+    after = _get(alice, inc)
+    assert (after["status"], after["assigned_to"]) == ("open", "alice")
+
+
+def test_manager_may_release_and_close_in_one_request(make_case, mira):
+    inc = make_case("alice")
+    r = mira.patch(f"/api/incidents/{inc}", json={"status": "closed", "assigned_to": None})
+    assert r.status_code == 200, r.text
+
+
 def test_close_and_reopen_keep_the_assignee(make_case, alice):
     inc = make_case("alice")
     closed = alice.patch(f"/api/incidents/{inc}", json={"status": "closed", "verdict": "benign"})
