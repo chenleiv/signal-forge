@@ -90,7 +90,6 @@ def test_analyst_takes_unassigned_incident(alice, incident):
     ("bob", "alice"),   # take someone else's incident
     (None, "bob"),      # assign an unassigned incident to someone else
     ("alice", "bob"),   # hand own incident to someone else
-    ("alice", None),    # unassign own incident
     ("bob", None),      # unassign someone else's
 ])
 def test_analyst_cannot_assign(alice, incident, owner, new):

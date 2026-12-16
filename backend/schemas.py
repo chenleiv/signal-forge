@@ -243,14 +243,21 @@ class IncidentPatch(_Patch):
 
     `expected_status` is the status the caller saw. When it is sent and
     differs from the case's current status the change is refused (409,
-    authz.check_incident_patch). When it is left out nothing is checked."""
-    # null unassigns; a null verdict or summary is the same as leaving it out.
-    nullable: ClassVar[frozenset[str]] = frozenset({"assigned_to", "verdict", "summary"})
+    authz.check_incident_patch). When it is left out nothing is checked.
+
+    `expected_assignee` is the assignee the caller saw (null: unassigned),
+    as `expected_owner` is for alerts. When it is sent and differs from the
+    case's current assignee the change is refused (409). When it is left out
+    nothing is checked."""
+    # null unassigns; a null verdict or summary is the same as leaving it out;
+    # a null expected_assignee means "I saw it unassigned".
+    nullable: ClassVar[frozenset[str]] = frozenset({"assigned_to", "verdict", "summary", "expected_assignee"})
     status: Optional[StrictStr] = Field(None, max_length=MAX_SHORT)
     assigned_to: Optional[StrictStr] = Field(None, max_length=MAX_SHORT)
     verdict: Optional[Verdict] = None
     summary: Optional[StrictStr] = Field(None, max_length=_ALERT_SUMMARY_RAW_MAX)
     expected_status: Optional[IncidentStatus] = None
+    expected_assignee: Optional[StrictStr] = Field(None, max_length=MAX_SHORT)
 
     @model_validator(mode="after")
     def _close_fields(self):
