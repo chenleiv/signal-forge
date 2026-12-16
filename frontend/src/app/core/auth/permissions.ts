@@ -38,6 +38,8 @@ export const DENY_REASONS = {
   /** backend: authz.CASE_CLOSED and authz.CASE_STATUS_CHANGED. */
   caseClosed: 'This case is already closed',
   caseStatusChanged: "This case's status changed since you loaded it",
+  /** backend: authz.CASE_ASSIGNEE_CHANGED. */
+  caseAssigneeChanged: "This case's assignee changed since you loaded it",
 } as const;
 
 /** Roles that work on and assign any incident (backend: INCIDENT_LEADS). */
@@ -57,8 +59,9 @@ export function canWorkOnIncident(user: CurrentUser | null, incident: IncidentRe
 }
 
 /**
- * Admins assign anyone (or no one). Analysts only take an unassigned incident
- * for themselves. An unchanged assignee is a no-op and always allowed.
+ * Managers and admins assign anyone (or no one). Analysts only take an
+ * unassigned incident for themselves, or release their own. An unchanged
+ * assignee is a no-op and always allowed.
  */
 export function canAssign(
   user: CurrentUser | null,
@@ -69,14 +72,41 @@ export function canAssign(
   if (newAssignee === incident.assigned_to) return ALLOW;
   if (isLead(user)) return ALLOW;
   if (incident.assigned_to === null && newAssignee === user.username) return ALLOW;
+  if (incident.assigned_to === user.username && newAssignee === null) return ALLOW;
   return deny(DENY_REASONS.assign);
 }
 
-/** The "Take case" action: an unassigned incident, taken by the caller. */
-export function canTakeIncident(user: CurrentUser | null, incident: IncidentRef): Decision {
+type AssignableRef = IncidentRef & Partial<Pick<Incident, 'status'>>;
+
+/** Analysts may not take or release a closed case (409 on the server);
+ *  managers and admins may still reassign it. */
+const closedForAnalyst = (user: CurrentUser, incident: AssignableRef): Decision | null =>
+  !isLead(user) && incident.status === 'closed'
+    ? { allowed: false, reason: DENY_REASONS.caseClosed, status: 409 }
+    : null;
+
+/** The "Take" action: an unassigned incident, taken by the caller. */
+export function canTakeIncident(user: CurrentUser | null, incident: AssignableRef): Decision {
   if (!user) return deny(DENY_REASONS.notAuthenticated);
   if (incident.assigned_to !== null) return deny(DENY_REASONS.assign);
+  const d = canAssign(user, incident, user.username);
+  return d.allowed ? closedForAnalyst(user, incident) ?? ALLOW : d;
+}
+
+/** "Take over": a manager or an admin takes a case someone else holds. */
+export function canTakeOverIncident(user: CurrentUser | null, incident: AssignableRef): Decision {
+  if (!user) return deny(DENY_REASONS.notAuthenticated);
+  if (incident.assigned_to === null || incident.assigned_to === user.username) return deny(DENY_REASONS.assign);
   return canAssign(user, incident, user.username);
+}
+
+/** "Release": the assignee (an analyst only while the case is open), a
+ *  manager or an admin makes the case unassigned. */
+export function canReleaseIncident(user: CurrentUser | null, incident: AssignableRef): Decision {
+  if (!user) return deny(DENY_REASONS.notAuthenticated);
+  if (incident.assigned_to === null) return deny(DENY_REASONS.assign);
+  const d = canAssign(user, incident, null);
+  return d.allowed ? closedForAnalyst(user, incident) ?? ALLOW : d;
 }
 
 /** Choosing any assignee from the dropdown (reassign / unassign). */
@@ -88,14 +118,16 @@ export function canReassign(user: CurrentUser | null): Decision {
 /**
  * A PATCH /api/incidents/{id} body, checked like the server does: every
  * field against the incident's CURRENT state; any denial denies the request.
- * After the 403 checks, two conflicts (409): an `expected_status` that is not
- * the case's status, and closing a case that is already closed. Both need
- * the case's status; without it they are not checked.
+ * After the 403 checks, the conflicts (409), in the server's order: an
+ * `expected_status` that is not the case's status, an `expected_assignee`
+ * (null: unassigned) that is not the case's assignee, closing a case that is
+ * already closed, and an analyst taking or releasing a closed case. The
+ * status checks need the case's status; without it they are not checked.
  */
 export function canPatchIncident(
   user: CurrentUser | null,
-  incident: IncidentRef & Partial<Pick<Incident, 'status'>>,
-  patch: { status?: unknown; assigned_to?: string | null; expected_status?: unknown },
+  incident: AssignableRef,
+  patch: { status?: unknown; assigned_to?: string | null; expected_status?: unknown; expected_assignee?: unknown },
 ): Decision {
   if ('status' in patch) {
     const d = canWorkOnIncident(user, incident);
@@ -106,14 +138,21 @@ export function canPatchIncident(
     if (!d.allowed) return d;
   }
   if (!user) return deny(DENY_REASONS.notAuthenticated);
-  if (incident.status !== undefined) {
-    const expected = patch.expected_status;
-    if (expected !== undefined && expected !== null && expected !== incident.status) {
-      return { allowed: false, reason: DENY_REASONS.caseStatusChanged, status: 409 };
-    }
-    if (patch.status === 'closed' && incident.status === 'closed') {
-      return { allowed: false, reason: DENY_REASONS.caseClosed, status: 409 };
-    }
+  const expected = patch.expected_status;
+  if (incident.status !== undefined && expected !== undefined && expected !== null && expected !== incident.status) {
+    return { allowed: false, reason: DENY_REASONS.caseStatusChanged, status: 409 };
+  }
+  if ('expected_assignee' in patch && patch.expected_assignee !== incident.assigned_to) {
+    return { allowed: false, reason: DENY_REASONS.caseAssigneeChanged, status: 409 };
+  }
+  if (patch.status === 'closed' && incident.status === 'closed') {
+    return { allowed: false, reason: DENY_REASONS.caseClosed, status: 409 };
+  }
+  const reassigns = 'assigned_to' in patch && (patch.assigned_to ?? null) !== incident.assigned_to;
+  if (reassigns) {
+    // Closed before or after this request: no release and close in one request.
+    const closed = closedForAnalyst(user, patch.status === 'closed' ? { ...incident, status: 'closed' } : incident);
+    if (closed) return closed;
   }
   return ALLOW;
 }
@@ -142,6 +181,13 @@ export function checkIncidentPatchBody(body: Record<string, unknown>): Decision 
   }
   if ('expected_status' in body && !INCIDENT_STATUSES.includes(body['expected_status'])) {
     return invalid('expected_status must be one of: open, investigating, contained, closed');
+  }
+  if ('expected_assignee' in body) {
+    const expected = body['expected_assignee'];
+    if (expected !== null && typeof expected !== 'string') return invalid('expected_assignee must be a string or null');
+    if (typeof expected === 'string' && summaryLength(expected) > EXPECTED_OWNER_MAX) {
+      return invalid(`String should have at most ${EXPECTED_OWNER_MAX} characters`);
+    }
   }
   if (status !== 'closed' && (hasVerdict || hasSummary)) {
     return invalid('verdict and summary are allowed only with status closed');
@@ -251,7 +297,8 @@ export function canPatchAlert(
 }
 
 const ALERT_SUMMARY_RAW_MAX = 1000;
-/** backend: schemas.MAX_SHORT, the limit on AlertPatch.expected_owner. */
+/** backend: schemas.MAX_SHORT, the limit on AlertPatch.expected_owner and
+ *  IncidentPatch.expected_assignee. */
 const EXPECTED_OWNER_MAX = 64;
 /** Control (Cc), format (Cf) and line or paragraph separator (Zl, Zp)
  *  characters, except the zero width joiner that joins emoji sequences
