@@ -9,6 +9,9 @@ import {
   DestroyRef,
   ChangeDetectionStrategy,
   ElementRef,
+  Injector,
+  afterNextRender,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -31,7 +34,9 @@ import {
   Decision,
   canAssign,
   canReassign,
+  canReleaseIncident,
   canTakeIncident,
+  canTakeOverIncident,
   canWorkOnIncident,
 } from '../../../core/auth/permissions';
 
@@ -44,6 +49,9 @@ const RESPONSE_TASKS: Record<string, string[]> = {
 };
 
 const STATUS_FLOW: IncidentStatus[] = ['open', 'investigating', 'contained', 'closed'];
+
+/** A rate-limited change (429), as for the alerts' Take and Close. */
+const TOO_MANY_REQUESTS = 'Too many requests. Wait a moment, then try again.';
 
 export interface TimelineEntry {
   label: string;
@@ -79,9 +87,13 @@ export class IncidentDetailComponent {
   /** The "closed" status button was pressed: the page asks for a verdict.
    *  Carries the button, so focus can return to it. */
   closeRequested = output<HTMLElement | null>();
-  /** A status or assignee change got 409 (the case changed meanwhile): the
-   *  page reloads the list so the drawer shows the current case. */
+  /** A status or assignee change was refused (403, or 409: the case changed
+   *  meanwhile): the page reloads the list so the drawer shows the current
+   *  case. */
   conflict       = output<void>();
+  /** A status or assignee change got 404: the case is gone. Carries its id;
+   *  the page says so, reloads and closes the drawer. */
+  gone           = output<string>();
 
   // ── public signals ────────────────────────────────────────────
   notes          = signal<IncidentNote[]>([]);
@@ -145,6 +157,8 @@ export class IncidentDetailComponent {
     return !!a && !!this.directory().find(u => u.username === a && u.deleted);
   });
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host       = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector   = inject(Injector);
   /** Present only for users who can reassign (managers and admins). */
   private readonly assigneeSelect = viewChild<ElementRef<HTMLSelectElement>>('assigneeSelect');
 
@@ -152,7 +166,35 @@ export class IncidentDetailComponent {
   private readonly user = this.auth.currentUser;
   readonly work     = computed(() => this.decide(inc => canWorkOnIncident(this.user(), inc)));
   readonly take     = computed(() => this.decide(inc => canTakeIncident(this.user(), inc)));
+  readonly takeOver = computed(() => this.decide(inc => canTakeOverIncident(this.user(), inc)));
+  readonly release  = computed(() => this.decide(inc => canReleaseIncident(this.user(), inc)));
   readonly reassign = computed(() => canReassign(this.user()));
+
+  // ── assignment ────────────────────────────────────────────────
+  /** A Take, Take over, Release or Assign is on its way: no second send. */
+  readonly assignBusy   = signal(false);
+  /** The person chosen in the Assign select ('' = Unassigned), or null when
+   *  nothing was chosen since the case was shown. */
+  readonly assignChoice = signal<string | null>(null);
+  readonly assignChanged = computed(() => {
+    const choice = this.assignChoice();
+    return choice !== null && choice !== (this.incident()?.assigned_to ?? '');
+  });
+  readonly assignedToMe = computed(() => {
+    const me = this.user()?.username;
+    return !!me && this.incident()?.assigned_to === me;
+  });
+  /** Why the caller cannot work on the case, and what to do about it. */
+  readonly assignmentHint = computed<string | null>(() => {
+    const inc = this.incident();
+    if (!inc || this.work().allowed) return null;
+    if (inc.assigned_to === null) {
+      return this.take().allowed
+        ? 'Take this case to change its status, tasks or notes.'
+        : 'Only a manager or an admin can change this closed case.';
+    }
+    return `Only ${this.displayName(inc.assigned_to)}, a manager or an admin can change this case.`;
+  });
   /** Tooltip text for a disabled control, or null when allowed. */
   readonly reason   = (d: Decision): string | null => (d.allowed ? null : d.reason);
 
@@ -163,6 +205,8 @@ export class IncidentDetailComponent {
       if (!inc) return;
       this.notes.set(inc.notes ?? []);
       this.completedTasks.set(new Set<number>(inc.completed_tasks ?? []));
+      // A new or reloaded case: the select shows its assignee again.
+      untracked(() => this.assignChoice.set(null));
     });
   }
 
@@ -184,17 +228,41 @@ export class IncidentDetailComponent {
     this.patchAndEmit({ status, expected_status: current });
   }
 
+  // Every assignment change sends the assignee shown, so a case changed
+  // meanwhile (taken by someone else, for example) is a 409, not a silent
+  // overwrite. Focus then goes to the control that replaced the one used.
+
+  /** Assign to `value` ('' = Unassigned): managers and admins, from the select. */
   updateAssignee(value: string) {
     const inc = this.incident();
     const assigned_to = value || null;
-    if (!inc || !canAssign(this.user(), inc, assigned_to).allowed) return;
-    this.patchAndEmit({ assigned_to });
+    if (!inc || this.assignBusy() || assigned_to === inc.assigned_to
+        || !canAssign(this.user(), inc, assigned_to).allowed) return;
+    this.assign(assigned_to, '.assignee-select');
+  }
+
+  /** The Assign button: the person chosen in the select. */
+  assignSelected() {
+    const choice = this.assignChoice();
+    if (choice === null || !this.assignChanged()) return;
+    this.updateAssignee(choice);
   }
 
   takeCase() {
     const me = this.user();
-    if (!me || !this.take().allowed) return;
-    this.patchAndEmit({ assigned_to: me.username });
+    if (!me || this.assignBusy() || !this.take().allowed) return;
+    this.assign(me.username, '.release-btn');
+  }
+
+  takeOverCase() {
+    const me = this.user();
+    if (!me || this.assignBusy() || !this.takeOver().allowed) return;
+    this.assign(me.username, '.release-btn');
+  }
+
+  releaseCase() {
+    if (this.assignBusy() || !this.release().allowed) return;
+    this.assign(null, '.take-btn');
   }
 
   toggleTask(index: number) {
@@ -254,23 +322,63 @@ export class IncidentDetailComponent {
     return inc ? check(inc) : { allowed: false, reason: 'No incident selected' };
   }
 
-  private patchAndEmit(patch: Parameters<ThreatStoreService['patchIncident']>[1]) {
+  /** An assignment change with the assignee shown. `focusNext` is the
+   *  control to focus once the updated case is shown. */
+  private assign(assigned_to: string | null, focusNext: string) {
+    const inc = this.incident();
+    if (!inc) return;
+    this.assignBusy.set(true);
+    this.patchAndEmit({ assigned_to, expected_assignee: inc.assigned_to }, {
+      done: () => this.assignBusy.set(false),
+      // After a refusal the list reloads: the section heading stays.
+      focus: ok => this.focusAfterRender(ok ? focusNext : '.assignment-title'),
+    });
+  }
+
+  private patchAndEmit(
+    patch: Parameters<ThreatStoreService['patchIncident']>[1],
+    after?: { done: () => void; focus: (ok: boolean) => void },
+  ) {
     const inc = this.incident();
     if (!inc) return;
     this.store.patchIncident(inc.id, patch)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next:  updated => this.incidentChange.emit(updated),
+        next: updated => {
+          after?.done();
+          this.incidentChange.emit(updated);
+          after?.focus(true);
+        },
         error: (err: HttpErrorResponse) => {
           console.error('[IncidentDetail] patch failed');
+          after?.done();
           // The native select already shows the choice; nothing re-renders on a
           // failure, so put it back to the incident's current assignee.
           const select = this.assigneeSelect()?.nativeElement;
           if (select) select.value = this.incident()?.assigned_to ?? '';
-          this.updateFailed.emit(this.failureMessage(inc.id, err));
-          if (err?.status === 409) this.conflict.emit();
+          this.assignChoice.set(null);
+          const status = err?.status;
+          if (status === 404) {
+            // The page says the case is gone, reloads and closes the drawer.
+            this.gone.emit(inc.id);
+            return;
+          }
+          this.updateFailed.emit(status === 429 ? TOO_MANY_REQUESTS : this.failureMessage(inc.id, err));
+          if (status === 403 || status === 409) {
+            this.conflict.emit();
+            after?.focus(false);
+          }
         },
       });
+  }
+
+  /** Focus `selector` in the drawer after the next render, or the
+   *  Assignment heading when that control is not shown. */
+  private focusAfterRender(selector: string) {
+    afterNextRender(() => {
+      const root = this.host.nativeElement;
+      (root.querySelector<HTMLElement>(selector) ?? root.querySelector<HTMLElement>('.assignment-title'))?.focus();
+    }, { injector: this.injector });
   }
 
   /** The server's reason when it gives one as text, otherwise a generic retry message. */

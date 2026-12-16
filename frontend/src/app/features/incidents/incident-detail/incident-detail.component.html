@@ -58,6 +58,63 @@
     </section>
   }
 
+  <!-- tabindex -1: where focus goes after a refused assignment change. -->
+  <section class="assignment" aria-labelledby="case-assignment-title">
+    <h3 id="case-assignment-title" class="assignment-title" tabindex="-1">Assigned to</h3>
+    <div class="assignment-line">
+      <span class="assignee-name" [class.unassigned]="!incident()!.assigned_to">
+        {{ displayName(incident()!.assigned_to) }}@if (assignedToMe()) { (you)}
+      </span>
+      <div class="assignment-actions">
+        @if (take().allowed) {
+          <button type="button" class="assign-btn take-btn"
+                  [attr.aria-label]="'Take case ' + incident()!.id"
+                  title="Take this case: you become its assignee"
+                  [class.is-disabled]="assignBusy()" [attr.aria-disabled]="assignBusy() || null"
+                  (click)="takeCase()">Take</button>
+        }
+        @if (takeOver().allowed) {
+          <button type="button" class="assign-btn take-over-btn"
+                  [attr.aria-label]="'Take over case ' + incident()!.id + ' from ' + displayName(incident()!.assigned_to)"
+                  title="Take over: you become the assignee of this case"
+                  [class.is-disabled]="assignBusy()" [attr.aria-disabled]="assignBusy() || null"
+                  (click)="takeOverCase()">Take over</button>
+        }
+        @if (release().allowed) {
+          <button type="button" class="assign-btn release-btn"
+                  [attr.aria-label]="'Release case ' + incident()!.id"
+                  title="Release: the case becomes unassigned"
+                  [class.is-disabled]="assignBusy()" [attr.aria-disabled]="assignBusy() || null"
+                  (click)="releaseCase()">Release</button>
+        }
+      </div>
+    </div>
+    @if (reassign().allowed) {
+      <div class="assign-to-row">
+        <label class="assign-label" [for]="'assignee-select-' + incident()!.id">Assign to</label>
+        <select #assigneeSelect class="assignee-select" [id]="'assignee-select-' + incident()!.id"
+                (change)="assignChoice.set($any($event.target).value)">
+          <option value="" [selected]="!incident()!.assigned_to">Unassigned</option>
+          @if (assigneeIsDeleted()) {
+            <option [value]="incident()!.assigned_to" selected disabled>{{ displayName(incident()!.assigned_to) }}</option>
+          }
+          @for (u of users(); track u.username) {
+            <option [value]="u.username" [selected]="incident()!.assigned_to === u.username">{{ u.display_name }}</option>
+          }
+        </select>
+        <button type="button" class="assign-btn assign-confirm"
+                [attr.aria-label]="'Assign case ' + incident()!.id"
+                [class.is-disabled]="!assignChanged() || assignBusy()"
+                [attr.aria-disabled]="!assignChanged() || assignBusy() || null"
+                [attr.title]="assignChanged() ? null : 'Choose a different person first'"
+                (click)="assignSelected()">Assign</button>
+      </div>
+    }
+    @if (assignmentHint(); as hint) {
+      <p class="assignment-hint">{{ hint }}</p>
+    }
+  </section>
+
   <div class="meta-grid">
     <div class="meta-item">
       <span class="meta-label">Attack</span>
@@ -70,25 +127,6 @@
     <div class="meta-item">
       <span class="meta-label">Events</span>
       <span class="meta-val mono">{{ incident()!.event_count }}</span>
-    </div>
-    <div class="meta-item">
-      <span class="meta-label">Assigned</span>
-      @if (reassign().allowed) {
-        <select #assigneeSelect class="assignee-select" (change)="updateAssignee($any($event.target).value)">
-          <option value="" [selected]="!incident()!.assigned_to">Unassigned</option>
-          @if (assigneeIsDeleted()) {
-            <option [value]="incident()!.assigned_to" selected disabled>{{ displayName(incident()!.assigned_to) }}</option>
-          }
-          @for (u of users(); track u.username) {
-            <option [value]="u.username" [selected]="incident()!.assigned_to === u.username">{{ u.display_name }}</option>
-          }
-        </select>
-      } @else {
-        <span class="meta-val">{{ displayName(incident()!.assigned_to) }}</span>
-        @if (take().allowed) {
-          <button class="take-btn" type="button" (click)="takeCase()">Take case</button>
-        }
-      }
     </div>
     @if (incident()!.source_ip) {
       <div class="meta-item">

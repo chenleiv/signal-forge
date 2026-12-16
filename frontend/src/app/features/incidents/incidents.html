@@ -11,6 +11,18 @@
            placeholder="Search title or ID…" />
     <app-filter-pills [options]="statuses" allLabel="All Status" [(value)]="statusFilter" />
     <app-filter-pills [options]="severities" allLabel="All Sev" [(value)]="severityFilter" />
+    <div class="view-toggle" role="group" aria-label="Cases shown">
+      <button type="button" class="view-btn" [class.active]="assigneeView() === 'all'"
+              [attr.aria-pressed]="assigneeView() === 'all'"
+              (click)="assigneeView.set('all')">
+        All <span class="view-count">{{ viewCounts().all }}</span>
+      </button>
+      <button type="button" class="view-btn" [class.active]="assigneeView() === 'mine'"
+              [attr.aria-pressed]="assigneeView() === 'mine'"
+              (click)="assigneeView.set('mine')">
+        Mine <span class="view-count">{{ viewCounts().mine }}</span>
+      </button>
+    </div>
     <app-export-menu (csv)="exportCsv()" (pdf)="exportPdf()" (json)="exportJson()" (markdown)="exportMarkdown()" />
   </div>
 
@@ -74,12 +86,24 @@
             <td class="mono">{{ inc.attack_type }}</td>
             <td class="mono">{{ inc.source_region }}</td>
             <td class="mono">{{ inc.event_count }}</td>
-            <td class="mono">{{ inc.assigned_to ?? '—' }}</td>
+            <td class="mono assignee-cell">
+              @if (inc.assigned_to) {
+                {{ inc.assigned_to }}@if (inc.assigned_to === me()) {<span class="you"> (you)</span>}
+              } @else {
+                <span aria-hidden="true">—</span><span class="sr-only">Unassigned</span>
+              }
+            </td>
             <td class="mono">{{ inc.created_at | date:'HH:mm:ss' }}</td>
           </tr>
         } @empty {
           <tr>
-            <td colspan="9" class="empty">No incidents yet — waiting for data...</td>
+            <td colspan="9" class="empty">
+              @if (assigneeView() === 'mine' && incidents().length) {
+                No cases assigned to you. Choose All to see every case.
+              } @else {
+                No incidents yet — waiting for data...
+              }
+            </td>
           </tr>
         }
       </tbody>
@@ -105,7 +129,8 @@
       (incidentChange)="onIncidentChange($event)"
       (updateFailed)="showToast($event)"
       (closeRequested)="openCloseCase($event)"
-      (conflict)="reloadAfterConflict()" />
+      (conflict)="reloadAfterConflict()"
+      (gone)="onCaseGone($event)" />
   </div>
 
   <!-- Outside the drawer: its transform would trap the fixed backdrop. -->

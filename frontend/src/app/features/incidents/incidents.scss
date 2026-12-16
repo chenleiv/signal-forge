@@ -203,6 +203,59 @@
 
 @include filter-bar.filter-bar(6px 20px 10px, 180px);
 
+// ── All / Mine ────────────────────────────────────────────────
+// As on the alerts Investigation tab: 12px text, 32px tall (44px at
+// $tablet and below), the pressed state shown by the border and aria-pressed.
+.view-toggle {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.view-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid $border;
+  border-radius: 4px;
+  background: transparent;
+  color: $secondary;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+
+  &:hover { color: $text; border-color: $secondary; }
+  &:focus-visible { outline: 2px solid $accent; outline-offset: 2px; }
+
+  &.active {
+    color: $text;
+    border-color: $accent;
+  }
+}
+
+.view-count {
+  font-size: 12px;
+  font-family: monospace;
+}
+
+@media (max-width: $tablet) {
+  .view-btn { min-height: 44px; }
+}
+
+.assignee-cell .you { color: $secondary; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 // ── Incident named in the URL but not in the list ─────────────
 .not-found {
   display: flex;

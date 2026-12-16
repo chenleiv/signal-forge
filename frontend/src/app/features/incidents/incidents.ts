@@ -24,10 +24,14 @@ import { timer } from 'rxjs';
 import { ALERT_VERDICT_LABELS, AlertVerdict, Incident, SEVERITY_COLORS } from '../../shared/models/threat.models';
 import { ThreatStoreService } from '../../core/services/threat-store.service';
 import { DemoModeService } from '../../core/services/demo-mode.service';
+import { AuthService } from '../../core/services/auth';
 import { IncidentDetailComponent } from './incident-detail/incident-detail.component';
 import { downloadCsv, downloadJson, downloadMarkdown, downloadPdf } from '../../core/utils/export.utils';
 
 const CASE_GONE = 'This case is no longer available; the list was reloaded';
+
+/** The case list: every case, or only the current user's. */
+export type AssigneeView = 'all' | 'mine';
 
 /** A refused close (403, 404, 409): the server's reason, or the 404 message. */
 function caseRefusalMessage(err: HttpErrorResponse): string {
@@ -78,6 +82,16 @@ export class Incidents {
   searchText = signal('');
   statusFilter = signal('all');
   severityFilter = signal('all');
+  /** All cases, or only the ones assigned to the current user. Starts on
+   *  All each time the page opens; not saved. */
+  readonly assigneeView = signal<AssigneeView>('all');
+  readonly me = computed(() => this.auth.currentUser()?.username ?? null);
+  /** Counts on the All and Mine buttons, before the other filters. */
+  readonly viewCounts = computed(() => {
+    const me = this.me();
+    const list = this.incidents();
+    return { all: list.length, mine: me ? list.filter((i) => i.assigned_to === me).length : 0 };
+  });
   readonly statuses = ['open', 'investigating', 'contained', 'closed'] as const;
   readonly severities = ['critical', 'high', 'medium', 'low'] as const;
   readonly drawer = new DrawerResize(500, 500, 700);
@@ -98,17 +112,21 @@ export class Incidents {
     const search = this.searchText().toLowerCase();
     const status = this.statusFilter();
     const severity = this.severityFilter();
+    const mineOnly = this.assigneeView() === 'mine';
+    const me = this.me();
     return this.incidents().filter(
       (i) =>
         (!search ||
           i.title.toLowerCase().includes(search) ||
           i.id.toLowerCase().includes(search)) &&
         (status === 'all' || i.status === status) &&
-        (severity === 'all' || i.severity === severity),
+        (severity === 'all' || i.severity === severity) &&
+        (!mineOnly || (me !== null && i.assigned_to === me)),
     );
   });
 
   private destroyRef = inject(DestroyRef);
+  private auth = inject(AuthService);
   private store = inject(ThreatStoreService);
   private route = inject(ActivatedRoute);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -225,6 +243,13 @@ export class Incidents {
    *  the current case now instead of at the next 30-second refresh. */
   reloadAfterConflict() {
     this.refreshList();
+  }
+
+  /** A status or assignee change got 404: say so, reload, and close the
+   *  drawer when the case is not in the reloaded list. */
+  onCaseGone(id: string) {
+    this.showToast(CASE_GONE);
+    this.refreshList(id);
   }
 
   // ── Close a case with a verdict ───────────────────────────────

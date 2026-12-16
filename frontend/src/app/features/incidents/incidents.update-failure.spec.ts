@@ -67,8 +67,10 @@ describe('Incidents: a failed incident update', () => {
     select.value = 'alice';
     select.dispatchEvent(new Event('change'));
     f.detectChanges();
+    (f.nativeElement.querySelector('.assign-confirm') as HTMLButtonElement).click();
+    f.detectChanges();
 
-    expect(store.patchIncident).toHaveBeenCalledWith('INC-7', { assigned_to: 'alice' });
+    expect(store.patchIncident).toHaveBeenCalledWith('INC-7', { assigned_to: 'alice', expected_assignee: 'bob' });
     expect(select.value).toBe('bob');
     expect(f.componentInstance.selected()?.assigned_to).toBe('bob');
     expect(toast(f)).toBe('Could not update INC-7: The assignee changed; reload and try again');
