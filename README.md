@@ -17,7 +17,7 @@ The public demo is read-only (every write except login and logout returns `403`)
 - **AI Analysis** — per-IP threat summaries generated through the Groq API (temperature 0.2), displayed inline in the
   detail panel with a label: AI-generated, may be wrong, written only from the address's recorded events. The first
   summary per address is cached in memory until a restart
-- **Incidents** — incident log with split-view details, status tracking, response tasks, notes, and ownership (assignee); closing a case asks for a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, shown on the case, in its timeline and in the list. Reopening clears the verdict and keeps it as a note
+- **Incidents** — incident log with split-view details, status tracking, response tasks, notes, and ownership (assignee: Take, Take over, Release and Assign in the case drawer, All / Mine in the list); closing a case asks for a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, shown on the case, in its timeline and in the list. Reopening clears the verdict and keeps it as a note
 - **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), close it with a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All). A row opens in place with the alert's facts, risk factors, Create Case and the IP pivots, so you can work through the queue without leaving the list; Full details opens the side drawer with the timeline
 - **Detection Rules** — condition-based rules that raise alerts, open incidents, or block IPs (`ip =` takes one exact
   address, `422` otherwise; `ip contains` matches part of an address; there are no ranges)
@@ -257,14 +257,14 @@ All endpoints require a session except those marked *public*. Role requirements 
 | WS | `/ws/threats` | Live threat event stream; the first message must be `{"type":"auth","ticket":"…"}` | valid ticket |
 | GET | `/api/config` | `{demo_mode}` | public |
 | GET | `/api/threat-feed` | Threat feed `{state, reason}` (see below) | any user |
-| GET | `/api/users` | Active users (no password hashes) | any user |
+| GET | `/api/users` | Active users with their roles (no password hashes); the case drawer's "Assign to" list | any user |
 | GET | `/api/users/directory` | Every name ever used, incl. deleted users (for history) | any user |
 | POST | `/api/users` | Create a user | admin |
 | PATCH | `/api/users/{username}` | Change role and/or reset password (signs the user out) | admin, or manager for an analyst's password only |
 | DELETE | `/api/users/{username}` | Delete a user (soft delete; never the admin account, `403`; not yourself, `409`) | admin |
 | GET | `/api/stats` | Aggregated chart data | any user |
 | GET | `/api/incidents` | Incident list | any user |
-| PATCH | `/api/incidents/{id}` | Change status / assignee. Close (`{"status": "closed"}`) may carry `verdict` (`true_positive`, `false_positive` or `benign`) and `summary` (at most 280 characters after trimming), and sets `closed_by` and `closed_at`; any other status on a closed case clears the four fields and adds a note with them. Optional `expected_status` (the status the caller saw). `422` on an invalid body (before `404`); `409` on closing a closed case; `409` when `expected_status` does not match | see matrix |
+| PATCH | `/api/incidents/{id}` | Change status / assignee. Close (`{"status": "closed"}`) may carry `verdict` (`true_positive`, `false_positive` or `benign`) and `summary` (at most 280 characters after trimming), and sets `closed_by` and `closed_at`; any other status on a closed case clears the four fields and adds a note with them. Optional `expected_status` (the status the caller saw) and `expected_assignee` (the assignee the caller saw, `null` for unassigned). `422` on an invalid body (before `404`); `409` on closing a closed case; `409` when `expected_status` or `expected_assignee` does not match; `409` when an analyst takes or releases a closed case | see matrix |
 | POST | `/api/incidents/{id}/notes` | Add a note | assignee, manager or admin |
 | PATCH | `/api/incidents/{id}/tasks` | Update completed response tasks | assignee, manager or admin |
 | POST | `/api/incidents/from-ip` | Open a case for an IP (assigned to the creator) | any user |
@@ -375,8 +375,9 @@ For the findings, fixes, accepted risks and how to verify them, see [docs/SECURI
 |---|---|---|---|
 | Read all data | ✓ | ✓ | ✓ |
 | Change incident status, add notes, update tasks | own incidents only | ✓ | ✓ |
-| Take an unassigned incident for themselves | ✓ | ✓ | ✓ |
-| Assign / reassign / unassign any incident | ✗ | ✓ | ✓ |
+| Take an unassigned incident for themselves | ✓ (not a closed one) | ✓ | ✓ |
+| Release their own incident (it becomes unassigned) | ✓ (not a closed one) | ✓ | ✓ |
+| Take over, assign to any active user, reassign or unassign any incident | ✗ | ✓ | ✓ |
 | Open a case from an IP, or from an alert they own or nobody owns (assigned to the creator) | ✓ | ✓ | ✓ |
 | Open a case from an alert someone else owns | ✗ | ✓ | ✓ |
 | Take a new alert, close an alert they own or nobody owns | ✓ | ✓ | ✓ |
@@ -396,6 +397,13 @@ current state; the write is conditional on the assignee and the status the check
 Closing a case (with its verdict) follows the status rule: the assignee, a manager or an admin; an analyst takes an
 unassigned case first. A closed case can be reopened by the same people. The UI sends `expected_status` with
 every status change, so a click on a case that changed meanwhile gets `409` and the list reloads.
+Closing and reopening keep the assignee. An analyst who takes or releases a closed case (or releases and closes in
+one request) gets `409` "This case is already closed"; managers and admins may still reassign a closed case. The
+case drawer offers Take, Take over (managers and admins), Release, and for managers and admins an "Assign to" list
+confirmed by an Assign button. Each sends `expected_assignee` (the assignee shown, `null` for unassigned): if the
+case was taken or reassigned meanwhile the answer is `409` "This case's assignee changed since you loaded it" and the
+list reloads. The case list has an All / Mine toggle (All by default) and marks your cases "(you)". Assignment
+changes are not recorded in the timeline or as notes.
 For an alert, "own" means `owner` is the caller; a closed alert gets `409` for everyone. Alerts live in memory only
 (see "Alert storage" below), and the owner check and the write run as one step only on a single uvicorn worker, so
 `WEB_CONCURRENCY` must not be set (see the Deployment checklist).

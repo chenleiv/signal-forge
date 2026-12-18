@@ -273,6 +273,14 @@ GET):
 - **Rate-limit and WebSocket counters are in memory, per process.** They are
   correct only with a single uvicorn worker (the documented setup) and reset
   on restart.
+- **Every signed-in user can list the active users with their roles**
+  (`GET /api/users`, accepted, open). The case drawer's "Assign to" list
+  uses it; analysts never see that list but can still call the route, and
+  `GET /api/users/directory` gives every name ever used to everyone. No
+  password hashes, session keys or e-mail addresses are returned. Owner
+  decision (2026-12-16): keep it for case assignment and restrict the list
+  to managers and admins in a later change (the permission matrix row "read
+  /api/users" for an analyst would then expect deny).
 - **Alerts are in memory only, per process.** A restart clears every alert,
   its owner, verdict and summary. The alert owner check and the write run as
   one step (no `await` between them), which stops two takes or closes at once

@@ -16,6 +16,123 @@ to anything listed here.
 
 ---
 
+## 2026-12-16 · Case assignment: Take, Take over, Release and Assign
+
+**Decision.** Cases get the alerts' ownership flow, on the existing
+`assigned_to` field and `PATCH /api/incidents/{id}` (commits
+0678226..5fd05c0; `backend/authz.py`, `backend/schemas.py`,
+`frontend/src/app/core/auth/permissions.ts`, the incident drawer and list).
+Owner decisions:
+
+- **D1, release.** An analyst may set `assigned_to` to `null` on their own
+  open case. The permission matrix row "unassign / analyst / self" now
+  expects allow.
+- **D2, hand over.** Only managers and admins assign a case to a named
+  person; an analyst cannot hand their case to someone else (as for alerts).
+- **D3, Assign control.** Managers and admins choose a person in an
+  "Assign to" select and confirm with an Assign button; choosing alone sends
+  nothing (it used to send on change).
+- **D4, who can be assigned.** Any active user, of any role (unchanged).
+- **D5, the list of people.** Still `GET /api/users`, which every signed-in
+  user can read with roles. Recorded as an accepted risk in
+  `docs/SECURITY-REPORT.md` section 6; restricting it is a later change.
+- **D6, closed cases.** Closing and reopening keep the assignee. An analyst
+  who takes or releases a closed case gets `409` "This case is already
+  closed"; so does an analyst who releases and closes in one request (the
+  rule looks at the status before and after the request). Managers and
+  admins may still reassign a closed case.
+- **D7, list.** An All / Mine toggle with counts, All by default, not saved.
+  Mine is the cases whose `assigned_to` is the current user. Exports follow
+  the list as shown, as they already do for the status and severity filters.
+- **D8, history.** No automatic note or timeline entry for an assignment
+  change (as before: assignee changes are not recorded with a time, see
+  2026-11-28).
+- **D9, where.** Actions only in the case drawer, not on list rows.
+- **D10, data.** No migration and no data change: unassigned and rule-made
+  cases keep their assignee (rule-made cases still get a random analyst or
+  nobody, in memory only).
+
+- **`expected_assignee`.** Optional, like the alerts' `expected_owner`: a
+  string or `null` (unassigned), at most 64 characters, else `422`. When it
+  differs from the case's assignee: `409` "This case's assignee changed since
+  you loaded it", nothing changes. Left out: nothing is checked. The UI sends
+  it with every Take, Take over, Release and Assign.
+- **Order of answers** for `PATCH /api/incidents/{id}`: `403` "Read-only
+  demo" (middleware), `401`, `422` body, `429` (`WRITE_LIMIT`, shared with
+  status changes), `404`, `422` unknown status, `403` status, `422` unknown
+  assignee, `403` assignment, `409` `expected_status`, `409`
+  `expected_assignee`, `409` already closed, `409` analyst assignment on a
+  closed case, `409` changed meanwhile. An analyst who tries to take a case
+  someone took meanwhile gets the `403` first, as for alerts.
+- **UI.** The drawer's Assignment section ("Assigned to", a labelled
+  region): the assignee's name with "(you)", Take, Take over ("Take over case
+  {id} from {name}"), Release, the Assign to select and Assign button, and a
+  hint when the user cannot work on the case ("Take this case to change its
+  status, tasks or notes." or "Only {name}, a manager or an admin can change
+  this case."). Buttons are busy (aria-disabled) while a change is on its way.
+  Errors in the polite toast: `403` and `409` "Could not update {id}:
+  {reason}" and the list reloads; `404` "This case is no longer available;
+  the list was reloaded", reload, drawer closed, focus on the case table;
+  `429` "Too many requests. Wait a moment, then try again."; others
+  "Could not update {id}. Please try again.". A `403` on a status change now
+  reloads the list too. Focus after a change goes to the control that
+  replaced the one used (Take to Release and back), to the select after
+  Assign, and to the section heading after a refusal. Sizes: text at least
+  12px (the meta labels went from 10px to 12px), controls 32px, 44px at
+  `$tablet` and below, visible focus outlines (the select had
+  `outline: none`).
+- **Demo mode.** `DemoSimulatorService` uses the same `checkIncidentPatchBody`
+  and `canPatchIncident`, so it answers `422`, `403` and both `409`s like the
+  server, and keeps the change in the browser until a reload.
+- **Permission matrix.** 21 new rows: take with expected assignee, take with
+  a stale expected assignee, take over with expected assignee, assign with a
+  stale expected assignee, release own with expected assignee, take a closed
+  case, release a closed case. The runners needed no change.
+
+**Reason.** An analyst had no way to hand back a case they could not
+finish, a manager's reassignment from a stale view silently overwrote a newer
+assignee, and the assignee was hard to see. Alerts already solved the same
+problems; reusing their words and rules keeps one model for analysts.
+
+**Alternatives rejected.**
+- A separate `/take` route: copies rules the PATCH already has.
+- Analysts handing over to a named person: alerts do not allow it, and a
+  manager is the one who balances work.
+- Sending on select change: a keyboard user moving through the options could
+  reassign the case by accident.
+- An automatic note per change: breaks the rule that a closed case's notes
+  stay as they were (test `test_other_changes_on_a_closed_case_keep_the_verdict`);
+  a real history needs its own table.
+- Restricting `GET /api/users` now: a separate change to a route other pages
+  use.
+- Mine by default: managers and admins would see an empty list at first.
+
+**Known limits.**
+- Rule-made cases are created in memory only (`store._create_incident`), so
+  with a database they never appear in the list. Found during this work, not
+  changed.
+- No record of who released or reassigned a case, or when.
+
+**Not verified.** Postgres (no migration, the write path is unchanged);
+screen reader output for the Assignment section; real iOS and Android.
+
+Tests: new `backend/tests/test_incident_assignment.py` (memory and
+database), `frontend/src/app/core/auth/permissions.case-assignment.spec.ts`,
+`frontend/src/app/core/services/demo-simulator.case-assignment.spec.ts`,
+`frontend/src/app/features/incidents/incident-detail/incident-detail.assignment.spec.ts`,
+`frontend/src/app/features/incidents/incidents.assignment.spec.ts`,
+`frontend/e2e/incidents-assignment.e2e.ts` (sizes measured after the
+drawer's finite animations end, on phone, tablet and desktop). Changed with
+the owner's approval: `testing/permission-matrix.json` (the analyst's
+"unassign / self" row expects allow); `backend/tests/test_authz.py` (the
+`("alice", None)` case left `test_analyst_cannot_assign`; the new test file
+covers it as allowed); `incident-detail.component.spec.ts` and
+`incidents.update-failure.spec.ts` (only the expected request body, with
+`expected_assignee`, and the Assign click); `e2e/incident-update-failure.e2e.ts`
+(only the Assign click).
+
+---
+
 ## 2026-12-09 · Close a case with a verdict and a short summary
 
 **Decision.** Closing a case records a verdict and a summary, as closing an
