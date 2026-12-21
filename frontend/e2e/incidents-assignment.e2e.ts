@@ -8,7 +8,8 @@ import { expect, test } from './fixtures';
 // changes are simulated in the browser and never sent. The refusal tests
 // report demo mode as off (GET /api/config) and answer the PATCH from a
 // stub, as in incident-update-failure.e2e.ts; nothing is written on the
-// server. Sizes are measured only after the drawer's animations end.
+// server. /api/stats and the live stream are stubbed too (see stubIncidents).
+// Sizes are measured only after the drawer's animations end.
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
@@ -22,8 +23,23 @@ const ANALYSTS: Incident = { ...base, id: 'INC-5002', title: 'Password spraying 
 const ADMINS: Incident = { ...base, id: 'INC-5003', title: 'Repeated failed logins on the admin portal', source_ip: '203.0.113.83', assigned_to: 'admin', mitre_tags: [], notes: [], completed_tasks: [] };
 const LIST = [FREE, ANALYSTS, ADMINS];
 
-/** Returns the incident PATCH requests that reached the network. */
+/** Stubs the incident list, and /api/stats, the stream ticket and the stream
+ *  socket (as in alerts-expected-owner.e2e.ts), so these tests do not use the
+ *  pass's per-IP stats and ticket limits that later tests need. Returns the
+ *  incident PATCH requests that reached the network. */
 async function stubIncidents(page: Page, list: () => Incident[] = () => LIST): Promise<string[]> {
+  await page.route(url => url.pathname === '/api/stats', route =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { severity_counts: {}, attack_types: {}, events_per_min: [], top_ips: [] } })
+      : route.fallback());
+  await page.route(url => url.pathname === '/auth/ws-ticket', route =>
+    route.request().method() === 'GET' ? route.fulfill({ json: { ticket: 'mock-ticket' } }) : route.fallback());
+  await page.routeWebSocket(url => url.pathname === '/ws/threats', ws => {
+    ws.onMessage(message => {
+      const body = JSON.parse(String(message)) as { type?: unknown };
+      if (body.type === 'auth') ws.send(JSON.stringify({ type: 'ready' }));
+    });
+  });
   const patches: string[] = [];
   await page.route(url => url.pathname.startsWith('/api/incidents/INC-'), route => {
     patches.push(route.request().method());
