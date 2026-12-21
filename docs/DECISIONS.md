@@ -122,7 +122,10 @@ database), `frontend/src/app/core/auth/permissions.case-assignment.spec.ts`,
 `frontend/src/app/features/incidents/incident-detail/incident-detail.assignment.spec.ts`,
 `frontend/src/app/features/incidents/incidents.assignment.spec.ts`,
 `frontend/e2e/incidents-assignment.e2e.ts` (sizes measured after the
-drawer's finite animations end, on phone, tablet and desktop). Changed with
+drawer's finite animations end, on phone, tablet and desktop; it stubs
+`/api/stats`, the stream ticket and the socket, because eight more live
+pages per pass used up the per-IP limits and starved the threats test in
+`simulated-ips.e2e.ts` on phone). Changed with
 the owner's approval: `testing/permission-matrix.json` (the analyst's
 "unassign / self" row expects allow); `backend/tests/test_authz.py` (the
 `("alice", None)` case left `test_analyst_cannot_assign`; the new test file
