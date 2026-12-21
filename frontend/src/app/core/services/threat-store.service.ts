@@ -128,7 +128,13 @@ export class ThreatStoreService {
 
   patchIncident(
     id: string,
-    patch: { status?: IncidentStatus; assigned_to?: string | null; expected_status?: IncidentStatus },
+    patch: {
+      status?: IncidentStatus;
+      assigned_to?: string | null;
+      expected_status?: IncidentStatus;
+      /** The assignee the caller saw (null: unassigned); a change meanwhile is a 409. */
+      expected_assignee?: string | null;
+    },
   ) {
     return this.http.patch<Incident>(`/api/incidents/${id}`, patch);
   }

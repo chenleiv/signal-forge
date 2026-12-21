@@ -26,6 +26,7 @@ ALERT_OWNER_CHANGED = "This alert's owner changed since you loaded it"
 INVESTIGATION_FULL = "100 alerts are under investigation; close some before taking more"
 CASE_CLOSED = "This case is already closed"
 CASE_STATUS_CHANGED = "This case's status changed since you loaded it"
+CASE_ASSIGNEE_CHANGED = "This case's assignee changed since you loaded it"
 
 _UNSET = object()
 
@@ -51,13 +52,16 @@ def check_work_on_incident(user: CurrentUser, incident: dict) -> None:
 
 def check_assignment(user: CurrentUser, incident: dict, new_assignee: object) -> None:
     """Admins and managers assign anyone (or no one). Analysts only take
-    unassigned incidents for themselves."""
+    unassigned incidents for themselves, or release their own."""
     if new_assignee is not None and (not isinstance(new_assignee, str) or get_user(new_assignee) is None):
         raise HTTPException(status_code=422, detail="assigned_to must be an existing user")
     if user.role in INCIDENT_LEADS:
         return
-    if incident.get("assigned_to") is None and new_assignee == user.username:
-        return
+    current = incident.get("assigned_to")
+    if current is None and new_assignee == user.username:
+        return   # take
+    if current == user.username and new_assignee is None:
+        return   # release
     raise HTTPException(
         status_code=403, detail="Analysts can only take unassigned incidents for themselves"
     )
@@ -72,9 +76,12 @@ def check_incident_patch(user: CurrentUser, incident: dict, body: dict) -> dict:
     An `assigned_to` equal to the current value is a no-op (clients may send
     the whole object back) and needs no permission; other fields still do.
 
-    After the 422 and 403 checks, two conflicts (409, nothing changes): an
-    `expected_status` that differs from the case's status, and closing a
-    case that is already closed (it would overwrite the verdict).
+    After the 422 and 403 checks, the conflicts (409, nothing changes), in
+    this order: an `expected_status` that differs from the case's status; an
+    `expected_assignee` (null: unassigned) that differs from the case's
+    assignee; closing a case that is already closed (it would overwrite the
+    verdict); an analyst taking or releasing a closed case (managers and
+    admins may still reassign it).
     """
     patch: dict = {}
 
@@ -95,7 +102,14 @@ def check_incident_patch(user: CurrentUser, incident: dict, body: dict) -> dict:
     expected_status = body.get("expected_status")
     if expected_status is not None and expected_status != incident.get("status"):
         raise HTTPException(status_code=409, detail=CASE_STATUS_CHANGED)
+    if "expected_assignee" in body and body["expected_assignee"] != incident.get("assigned_to"):
+        raise HTTPException(status_code=409, detail=CASE_ASSIGNEE_CHANGED)
     if status == "closed" and incident.get("status") == "closed":
+        raise HTTPException(status_code=409, detail=CASE_CLOSED)
+    # Closed before or after this request: an analyst cannot release and
+    # close in one request either.
+    closed_either_way = "closed" in (incident.get("status"), patch.get("status"))
+    if "assigned_to" in patch and closed_either_way and user.role not in INCIDENT_LEADS:
         raise HTTPException(status_code=409, detail=CASE_CLOSED)
 
     return patch

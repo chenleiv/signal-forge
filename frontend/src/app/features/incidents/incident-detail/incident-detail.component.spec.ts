@@ -86,7 +86,7 @@ describe('IncidentDetailComponent: handlers ignore forbidden clicks', () => {
 
     take.click();
 
-    expect(store.patchIncident).toHaveBeenCalledWith('INC-1', { assigned_to: 'alice' });
+    expect(store.patchIncident).toHaveBeenCalledWith('INC-1', { assigned_to: 'alice', expected_assignee: null });
   });
 
   it('keeps showing a deleted assignee by name, without offering them as a choice', () => {

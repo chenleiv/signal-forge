@@ -35,6 +35,7 @@ test('a failed assignee change shows the reason and puts the old assignee back',
 
   const patch = page.waitForRequest(r => r.method() === 'PATCH' && r.url().endsWith(`/api/incidents/${INCIDENT.id}`));
   await select.selectOption('analyst');
+  await page.locator('.assign-confirm').click();
   await patch;
 
   await expect(page.locator('.toast')).toHaveText(`Could not update ${INCIDENT.id}: ${REASON}`);

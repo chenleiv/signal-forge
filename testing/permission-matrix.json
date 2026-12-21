@@ -501,7 +501,7 @@
       "body": {
         "assigned_to": null
       },
-      "expect": "deny"
+      "expect": "allow"
     },
     {
       "action": "unassign",
@@ -877,6 +877,201 @@
         "status": "open",
         "expected_status": "closed"
       },
+      "expect": "allow"
+    },
+    {
+      "action": "take incident with expected assignee",
+      "role": "analyst",
+      "owner": "none",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}", "expected_assignee": null },
+      "expect": "allow"
+    },
+    {
+      "action": "take incident with expected assignee",
+      "role": "admin",
+      "owner": "none",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}", "expected_assignee": null },
+      "expect": "allow"
+    },
+    {
+      "action": "take incident with expected assignee",
+      "role": "manager",
+      "owner": "none",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}", "expected_assignee": null },
+      "expect": "allow"
+    },
+    {
+      "action": "take incident with a stale expected assignee",
+      "role": "analyst",
+      "owner": "none",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}", "expected_assignee": "{other}" },
+      "expect": "conflict"
+    },
+    {
+      "action": "take incident with a stale expected assignee",
+      "role": "admin",
+      "owner": "none",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}", "expected_assignee": "{other}" },
+      "expect": "conflict"
+    },
+    {
+      "action": "take incident with a stale expected assignee",
+      "role": "manager",
+      "owner": "none",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}", "expected_assignee": "{other}" },
+      "expect": "conflict"
+    },
+    {
+      "action": "take over incident with expected assignee",
+      "role": "analyst",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}", "expected_assignee": "{other}" },
+      "expect": "deny"
+    },
+    {
+      "action": "take over incident with expected assignee",
+      "role": "admin",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}", "expected_assignee": "{other}" },
+      "expect": "allow"
+    },
+    {
+      "action": "take over incident with expected assignee",
+      "role": "manager",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}", "expected_assignee": "{other}" },
+      "expect": "allow"
+    },
+    {
+      "action": "assign incident with a stale expected assignee",
+      "role": "analyst",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{third}", "expected_assignee": "{self}" },
+      "expect": "deny"
+    },
+    {
+      "action": "assign incident with a stale expected assignee",
+      "role": "admin",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{third}", "expected_assignee": "{self}" },
+      "expect": "conflict"
+    },
+    {
+      "action": "assign incident with a stale expected assignee",
+      "role": "manager",
+      "owner": "other",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{third}", "expected_assignee": "{self}" },
+      "expect": "conflict"
+    },
+    {
+      "action": "release own incident with expected assignee",
+      "role": "analyst",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": null, "expected_assignee": "{self}" },
+      "expect": "allow"
+    },
+    {
+      "action": "release own incident with expected assignee",
+      "role": "admin",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": null, "expected_assignee": "{self}" },
+      "expect": "allow"
+    },
+    {
+      "action": "release own incident with expected assignee",
+      "role": "manager",
+      "owner": "self",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": null, "expected_assignee": "{self}" },
+      "expect": "allow"
+    },
+    {
+      "action": "take closed incident",
+      "role": "analyst",
+      "owner": "none",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}" },
+      "expect": "conflict"
+    },
+    {
+      "action": "take closed incident",
+      "role": "admin",
+      "owner": "none",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}" },
+      "expect": "allow"
+    },
+    {
+      "action": "take closed incident",
+      "role": "manager",
+      "owner": "none",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": "{self}" },
+      "expect": "allow"
+    },
+    {
+      "action": "release closed incident",
+      "role": "analyst",
+      "owner": "self",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": null },
+      "expect": "conflict"
+    },
+    {
+      "action": "release closed incident",
+      "role": "admin",
+      "owner": "self",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": null },
+      "expect": "allow"
+    },
+    {
+      "action": "release closed incident",
+      "role": "manager",
+      "owner": "self",
+      "incident_status": "closed",
+      "method": "PATCH",
+      "path": "/api/incidents/{incident}",
+      "body": { "assigned_to": null },
       "expect": "allow"
     },
     {

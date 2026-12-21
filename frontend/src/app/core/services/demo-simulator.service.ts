@@ -142,11 +142,11 @@ export class DemoSimulatorService {
       if (inc) return canWorkOnIncident(user, inc);
     } else if ((p = path.match(/^\/api\/incidents\/([^/]+)$/)) && m === 'PATCH') {
       // The server validates the body (422) before it looks the case up
-      // and checks the caller (403) and the case's state (409).
+      // and checks the caller (403) and the case's state and assignee (409).
       const shape = checkIncidentPatchBody(body);
       if (!shape.allowed) return shape;
       const inc = this.currentIncident(p[1]);
-      if (inc) return canPatchIncident(user, inc, body as { status?: unknown; assigned_to?: string | null });
+      if (inc) return canPatchIncident(user, inc, body as Parameters<typeof canPatchIncident>[2]);
     }
     return { allowed: true };
   }
