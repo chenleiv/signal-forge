@@ -13,7 +13,7 @@ import {
   untracked,
 } from '@angular/core';
 import { DrawerResize } from '../../shared/ui/drawer-resize';
-import { TitleCasePipe } from '@angular/common';
+import { DatePipe, TitleCasePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -34,6 +34,7 @@ import {
 } from '../../shared/models/threat.models';
 import { AlertDetailDrawerComponent } from './alert-detail-drawer/alert-detail-drawer.component';
 import { AlertRowDetailsComponent } from './alert-row-details/alert-row-details.component';
+import { COMMAND_LINE_ROW_MAX, CutText, cutText, groupByDay, tacticViaTechnique } from './alert-row-text';
 import { CloseAlertChoice, CloseAlertDialogComponent } from './close-alert-dialog/close-alert-dialog.component';
 
 /** A 422 detail as one line: the demo's string, or the first message of the
@@ -109,7 +110,7 @@ const DRAWER_MAX = 700;
 @Component({
   selector: 'app-alerts',
   standalone: true,
-  imports: [TitleCasePipe, RouterLink, AlertDetailDrawerComponent, AlertRowDetailsComponent, CloseAlertDialogComponent],
+  imports: [DatePipe, TitleCasePipe, RouterLink, AlertDetailDrawerComponent, AlertRowDetailsComponent, CloseAlertDialogComponent],
   templateUrl: './alerts.html',
   styleUrl: './alerts.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -219,6 +220,22 @@ export class Alerts implements OnInit {
       (source === 'all' || a.detection_source === source)
     );
   });
+
+  /** The shown alerts under one header per detect day (viewer's time
+   *  zone), newest day first; the order inside a day is kept. */
+  readonly groups = computed(() => groupByDay(this.filtered()));
+
+  readonly tacticViaTechnique = tacticViaTechnique;
+
+  /** The command line for the collapsed row: at most COMMAND_LINE_ROW_MAX
+   *  graphemes, then "…". `cut` is also true when the server cut it. */
+  commandLineRow(alert: ThreatAlert): CutText | null {
+    const process = alert.endpoint?.process;
+    if (!process) return null;
+    const short = cutText(process.command_line, COMMAND_LINE_ROW_MAX);
+    if (short.cut || !process.command_line_truncated) return short;
+    return { text: short.text + '…', cut: true };
+  }
 
   /** Mine is empty while others own alerts: say how many, so the queue
    *  does not look empty. */

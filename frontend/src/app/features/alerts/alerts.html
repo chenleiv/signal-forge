@@ -137,7 +137,13 @@
             </div>
           }
         }
-        @for (alert of filtered(); track alert.id) {
+        @for (group of groups(); track group.key) {
+        <div class="date-group" role="group" [attr.aria-labelledby]="'alerts-day-' + group.key">
+          <h2 class="date-header" [id]="'alerts-day-' + group.key">
+            <span class="date-label">{{ group.label }}</span>
+            <span class="date-count">{{ group.alerts.length }} {{ group.alerts.length === 1 ? 'alert' : 'alerts' }}</span>
+          </h2>
+        @for (alert of group.alerts; track alert.id) {
           <div class="alert-card status-{{ alert.status }}"
                [id]="rowDomId(alert.id)"
                [attr.data-alert-id]="alert.id"
@@ -146,6 +152,9 @@
                [style.--sev-color]="severityColor(alert.severity)"
                tabindex="-1"
                (click)="onRowClick(alert, $event)" (keydown.escape)="collapseRow(alert, $event)">
+            <!-- First line: captioned cells, EDR style. Every value is
+                 interpolated text, never HTML: the endpoint fields are
+                 untrusted. -->
             <div class="card-top">
               <button type="button" class="row-toggle"
                       [id]="toggleDomId(alert.id)"
@@ -156,17 +165,67 @@
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
                      stroke-width="2" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
               </button>
-              <span class="sev-dot"></span>
-              <span class="sev-text" [style.color]="severityTextColor(alert.severity)">{{ alert.severity | titlecase }}</span>
+              <div class="cells">
+                <div class="cell cell-sev">
+                  <span class="cell-cap">Severity</span>
+                  <span class="cell-val sev-val">
+                    <svg class="sev-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                      <path d="M8 1 2 3.5v4C2 11 4.6 14 8 15c3.4-1 6-4 6-7.5v-4L8 1Z" fill="currentColor"/>
+                    </svg>
+                    <span class="sev-text" [style.color]="severityTextColor(alert.severity)">{{ alert.severity | titlecase }}</span>
+                  </span>
+                </div>
+                <div class="cell cell-time">
+                  <span class="cell-cap">Detect time</span>
+                  <time class="cell-val alert-time" [attr.datetime]="alert.created_at">{{ alert.created_at | date:'HH:mm:ss' }}</time>
+                </div>
+                @if (alert.endpoint?.process; as process) {
+                  <div class="cell cell-name">
+                    <span class="cell-cap">Process on host</span>
+                    <span class="cell-val name-val"><span class="proc-name">{{ process.name }}</span> on <span class="host-name">{{ alert.endpoint!.hostname }}</span>@if (alert.endpoint!.user) { by <span class="user-name">{{ alert.endpoint!.user }}</span>}</span>
+                  </div>
+                } @else {
+                  <div class="cell cell-name">
+                    <span class="cell-cap">Detection</span>
+                    <span class="cell-val name-val">{{ alert.type }} on {{ alert.endpoint?.hostname ?? alert.affected_asset }}</span>
+                  </div>
+                }
+                <div class="cell cell-tactic">
+                  <span class="cell-cap">Tactic via technique</span>
+                  <span class="cell-val">{{ tacticViaTechnique(alert) }}</span>
+                </div>
+                @if (commandLineRow(alert); as cmd) {
+                  <div class="cell cell-attrs cell-cmd">
+                    <span class="cell-cap">Command line</span>
+                    <code class="cell-val cmd-val" dir="ltr">{{ cmd.text }}</code>
+                    @if (cmd.cut) { <span class="sr-only">(truncated; the full command line is in the details)</span> }
+                  </div>
+                } @else {
+                  <div class="cell-attrs attrs-split">
+                    <div class="cell">
+                      <span class="cell-cap">Hostname</span>
+                      <span class="cell-val">{{ alert.endpoint?.hostname ?? alert.affected_asset }}</span>
+                    </div>
+                    <div class="cell">
+                      <span class="cell-cap">User name</span>
+                      <span class="cell-val">{{ alert.endpoint?.user ?? '—' }}</span>
+                    </div>
+                    <div class="cell">
+                      <span class="cell-cap">Source IP</span>
+                      <span class="cell-val mono">{{ alert.ip ?? '—' }}</span>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+            <!-- Second line: SignalForge's own parts and the actions. -->
+            <div class="card-bottom">
               <span class="source-chip chip-{{ alert.detection_source }}">{{ detectionSourceLabel(alert.detection_source) }}</span>
               <span class="alert-type">{{ alert.type }}</span>
               @if (alert.ip) { <span class="alert-ip">{{ alert.ip }}</span> }
               <span class="risk-score-badge" [style.background]="severityTint(alert.severity)" [style.color]="severityTextColor(alert.severity)">
-                {{ alert.risk_score }}
+                <span class="sr-only">Risk score </span>{{ alert.risk_score }}
               </span>
-              <span class="alert-time">{{ timeAgo(alert.created_at) }}</span>
-            </div>
-            <div class="card-bottom">
               <span class="alert-message">{{ alert.message }}</span>
               <div class="alert-actions">
                 @if (caseMap()[alert.id]) {
@@ -232,6 +291,8 @@
               }
             </div>
           </div>
+        }
+        </div>
         } @empty {
           <div class="empty-state">
             {{ emptyMessage() }}
