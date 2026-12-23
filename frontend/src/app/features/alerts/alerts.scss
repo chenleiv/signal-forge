@@ -424,6 +424,13 @@
 .host-name,
 .user-name { font-weight: 600; }
 
+// The "Process on host" sentence wraps instead of being cut: its names are
+// inline boxes, and a cut one would still reach past the screen edge.
+.name-val {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 // The command line: untrusted text, left to right and isolated, so bidi
 // characters cannot reorder the row around it (the server escapes them too).
 .cmd-val {
@@ -706,7 +713,7 @@
   }
 
   // Phones: severity and time side by side, then one full-width line each
-  // for the name (wraps), the tactic and the command line (stays on one
+  // for the name, the tactic and the command line (stays on one
   // line with an ellipsis; the open row shows all of it).
   .cells {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -715,11 +722,6 @@
   .cell-name,
   .cell-tactic,
   .cell-attrs { grid-column: 1 / -1; }
-
-  .name-val {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 
   .attrs-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
