@@ -20,6 +20,7 @@ backend/models.py           SQLAlchemy models
 backend/store.py            In-memory state, token verification, input and IP checks
 backend/simulation.py       Threat feed and event generation
 backend/simulated_pool.py   Demo mode's simulated IPs (documentation ranges) and geolocation
+backend/endpoint_context.py Simulated alert endpoint (host, user, process, command line): text cleaning and caps
 backend/users.py            Users, password hashing, seeding, session checks
 backend/user_admin.py       User management operations
 backend/sessions.py         Logout revocation

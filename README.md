@@ -18,7 +18,7 @@ The public demo is read-only (every write except login and logout returns `403`)
   detail panel with a label: AI-generated, may be wrong, written only from the address's recorded events. The first
   summary per address is cached in memory until a restart
 - **Incidents** — incident log with split-view details, status tracking, response tasks, notes, and ownership (assignee: Take, Take over, Release and Assign in the case drawer, All / Mine in the list); closing a case asks for a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, shown on the case, in its timeline and in the list. Reopening clears the verdict and keeps it as a note
-- **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), close it with a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All). A row opens in place with the alert's facts, risk factors, Create Case and the IP pivots, so you can work through the queue without leaving the list; Full details opens the side drawer with the timeline
+- **Alerts** — live alert feed in Main, Investigation and Closed queues with severity filters; take an alert (you become its owner), close it with a verdict (true positive, false positive or benign) and an optional summary of up to 280 characters, or open a case from it; Investigation shows your alerts (Mine) or everyone's (All). Rows read like an EDR detections list, under one date header per detect day: severity, detect time, "process on host by user", "tactic via technique" and the command line (cut on the row, whole when opened), or hostname, user name and source IP when there is no process; the host, user and process are simulated in every mode and marked so. A row opens in place with the alert's facts, risk factors, Create Case and the IP pivots, so you can work through the queue without leaving the list; Full details opens the side drawer with the timeline
 - **Detection Rules** — condition-based rules that raise alerts, open incidents, or block IPs (`ip =` takes one exact
   address, `422` otherwise; `ip contains` matches part of an address; there are no ranges)
 - **Threat Hunting** — query recent events and save hunts
@@ -57,6 +57,7 @@ signalforge/
 │   ├── main.py              # App setup, lifespan, demo-mode middleware, WebSocket stream
 │   ├── store.py             # In-memory state, session verification, config checks
 │   ├── simulation.py        # Threat feed (AbuseIPDB, cache, snapshot, sample) and event generation
+│   ├── endpoint_context.py  # Simulated host, user, process and command line of an alert; text cleaning and caps
 │   ├── simulated_pool.py    # Demo mode's simulated IPs (documentation ranges) and their geolocation
 │   ├── constants.py         # Simulation data, MITRE map, response playbooks, behavioral defaults
 │   ├── users.py             # Users, bcrypt, seeding, session checks
@@ -91,7 +92,7 @@ signalforge/
             ├── dashboard/       # Live stream, ECharts panels, critical alerts
             ├── threat-map/      # D3 animated world map
             ├── threats/         # IP intelligence — split view (table + detail panel)
-            ├── alerts/          # Alert queues (Main, Investigation, Closed), rows opened in place, Take, Close dialog
+            ├── alerts/          # Alert queues (Main, Investigation, Closed), EDR-style rows under date headers, rows opened in place, Take, Close dialog
             ├── incidents/       # Incident management — split view (table + detail panel)
             ├── rules/           # Detection rules editor
             ├── admin-users/     # Admin user management
@@ -268,7 +269,7 @@ All endpoints require a session except those marked *public*. Role requirements 
 | POST | `/api/incidents/{id}/notes` | Add a note | assignee, manager or admin |
 | PATCH | `/api/incidents/{id}/tasks` | Update completed response tasks | assignee, manager or admin |
 | POST | `/api/incidents/from-ip` | Open a case for an IP (assigned to the creator) | any user |
-| GET | `/api/alerts`, `/api/alerts/summary` | Alerts and metrics | any user |
+| GET | `/api/alerts`, `/api/alerts/summary` | Alerts and metrics. Each alert has `mitre_tactic`, `mitre_tactic_id`, `mitre_technique_name` and a simulated `endpoint` (`hostname`, `os`, `user`, `process` with `guid`, `pid`, `name`, `command_line`, `command_line_truncated`, `parent_guid`, `parent_name`; `user` and `process` are `null` for a network flood) | any user |
 | PATCH | `/api/alerts/{id}` | Take (`{"status": "acknowledged"}`, sets `owner` and `taken_at`) / Close (`{"status": "dismissed"}`, optional `verdict`: `true_positive`, `false_positive` or `benign`, and `summary`: at most 280 characters after trimming; sets `closed_by` and `closed_at`). Optional `expected_owner` (the owner the caller saw, `null` for unowned). `422` on an invalid body; `409` on an already closed alert; `409` when `expected_owner` does not match | any user; someone else's alert: manager or admin |
 | POST | `/api/alerts/{id}/case` | Open a case from an alert (assigned to the creator); `409` on a closed alert | any user; someone else's alert: manager or admin |
 | GET | `/api/rules` | Detection rules | any user |
@@ -541,6 +542,10 @@ check, so the two cannot silently diverge.
   within the incident's playbook) are validated (`422`, never `500`).
 - Close summaries (alerts and cases) are trimmed and limited to 280 characters, counted as code points; control,
   format and line or paragraph separator characters are refused, except the zero width joiner used in emoji.
+- An alert's endpoint fields (hostname, user, process names, command line) are treated as untrusted text, though
+  simulated today: the server shows control, format (bidi) and separator characters as a visible `\u{202E}`
+  escape and caps each field in code points (command line 1024, flagged `command_line_truncated`); the client renders
+  them as text only, never HTML, cuts the command line on the row at 160 graphemes and isolates it left to right.
 - The blocklist is capped at 1000 entries.
 
 ### Security headers
