@@ -16,6 +16,7 @@ from constants import (
     ASSET_NAMES, ASSET_CRITICALITY, GEO_RISK_SCORES, DETECTION_SOURCES,
 )
 from database import AsyncSessionLocal
+from endpoint_context import build_endpoint, mitre_fields
 from db_ops import db_update_rule
 from users import ROLES, CurrentUser, analyst_usernames, is_session_current, password_problem
 from sessions import is_revoked
@@ -375,6 +376,10 @@ def _create_alert(source: str, type: str, severity: str, ip: str | None, message
         "country_code": country_code,
         "affected_asset": affected_asset,
         "mitre_technique": mitre_technique,
+        **mitre_fields(mitre_technique),
+        # Simulated in every mode (endpoint_context.py); drawn from its own
+        # seed, so the draws above and the timeline below do not change.
+        "endpoint": build_endpoint(alert_id, mitre_technique, affected_asset),
         "confidence_score": confidence_score,
         "risk_score": risk_score,
         "risk_factors": risk_factors,
