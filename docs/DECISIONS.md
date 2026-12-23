@@ -16,6 +16,94 @@ to anything listed here.
 
 ---
 
+## 2026-12-23 · Alert rows read like an EDR detections list (stage 1 of an EDR direction)
+
+**Decision.** Each alert row reads like a row of an EDR detections list
+(owner's reference screenshot, owner chose option B):
+- **First line, captioned cells:** Severity (shield icon and label), Detect
+  time (`HH:mm:ss`, local), Process on host ("powershell.exe on WS-DEV-014 by
+  CORP\j.alvarez"; wraps), Tactic via technique ("Execution via Command and
+  Scripting Interpreter") and Command line (one line, ellipsis). A row
+  without a process shows Detection ("DDoS on WEB-01"), then Hostname, User
+  name and Source IP cells. Columns line up on wide screens; four columns
+  with the command line on its own line at `$tablet`; two columns with
+  full-width lines on phones.
+- **Second line (kept from the old row):** source chip, type, IP, risk score,
+  message, and the visible Take, Take over and Close. No ⋮ menu: the PR 4
+  decision (actions on the row) stands.
+- **Date headers:** one `<h2>` per detect day in the viewer's time zone,
+  absolute only ("Dec 21, 2026", D6), newest day first; inside a day the
+  list keeps its order (a stable sort by day only), so an alert never moves
+  within its day or changes day and its row is never recreated by grouping.
+  Grouping runs after the tab, Mine/All and the filters; tab and Mine/All
+  counts are unchanged. Closed groups by detect time too (D9). No sticky
+  headers (D10). The open-row scroll correction covers a new day appearing
+  above an open row.
+- **Data:** every alert gets `mitre_tactic`, `mitre_tactic_id`,
+  `mitre_technique_name` (`constants.MITRE_TACTICS`, one primary tactic per
+  technique, D4: T1078 shows Initial Access) and a simulated `endpoint`
+  (`backend/endpoint_context.py`): `hostname` (from the affected asset),
+  `os`, `user`, `process` {`guid`, `pid`, `name`, `command_line`,
+  `command_line_truncated`, `parent_guid`, `parent_name`}, `simulated: true`.
+  Network floods (T1498, T1499) have a host but `user` and `process` null
+  (D1). The chains are invented, keyed by technique and OS, with only
+  `203.0.113.0/24`, internal `10.x` addresses and `.example` domains. The
+  endpoint uses its own seed, so an alert's other random draws are unchanged.
+  All fields are optional on the client, so older servers and test stubs
+  render (the fallback cells).
+- **Stage 2 ready:** `process.guid` and `parent_guid` identify process
+  starts (PIDs are reused), so a process tree can add a list of processes of
+  the same shape without reworking this one. No tree is built now.
+- **Untrusted text (D2, D3):** see SECURITY-REPORT row C1. The server escapes
+  `Cc`, `Cf`, `Zl` and `Zp` characters as visible `\u{XXXX}` text and caps
+  each field (command line 1024 code points); the client renders text only,
+  isolated left to right, and cuts the row at 160 graphemes. The open row
+  shows the full command line, the host, OS, user, process and PID, the
+  parent process, and a "Simulated" tag (D5), in a named group (not a second
+  region landmark).
+- **Sizes:** captions 12px, values 13px; the source chip, the summary tile
+  labels and the filter labels go from 10px to 12px (owner request). Controls
+  32px, 44px at `$tablet` and below, as before.
+- **No migration:** alerts are memory-only.
+
+**Reason.** Stage 1 of an EDR direction: analysts scan detections by what ran,
+where, by whom and why, as in an EDR console. The old row led with the
+SignalForge type and IP. The second line keeps the severity reasoning
+(message, risk score) the SOC rules ask for and the queue actions, without
+changing existing tests that find rows by message.
+
+**Alternatives rejected.**
+- Matching the screenshot fully (option A): moves message, type, IP and risk
+  into the open row and the actions into a ⋮ menu; ten existing test files
+  would change, and the actions would need a menu keyboard pattern.
+- Four stacked lines without captions (the first plan): did not match the
+  reference.
+- "Today" and "Yesterday" labels: stale at midnight until the next poll.
+- Grouping Closed by close time: a different rule per tab, and reordering.
+- Cutting the Process on host sentence with an ellipsis: its names are
+  inline boxes that reached past the screen edge on a tablet (layout e2e).
+- Refusing or stripping hidden characters in a command line: they are the
+  evidence.
+
+Existing test changed with the owner's approval:
+`e2e/alerts-summary-tiles.e2e.ts` line 94, the expected label size `'10px'`
+to `'12px'` (the label size this change raises); nothing else in the file.
+New: `test_alert_endpoint.py`, `alert-row-text.spec.ts`,
+`alerts.edr-rows.spec.ts`, `e2e/alerts-edr-rows.e2e.ts`.
+
+**Not verified.** Screen reader output of the captioned cells and the date
+groups (VoiceOver, NVDA); real iOS Safari and Android; `Intl.Segmenter` on
+older browsers (the code point fallback is unit tested); how a real EDR
+feed's command lines look against the 1024 cap.
+
+Files: `backend/constants.py`, `backend/endpoint_context.py` (new),
+`backend/store.py`, `frontend/src/app/shared/models/threat.models.ts`,
+`features/alerts/alert-row-text.ts` (new), `features/alerts/alerts.{ts,html,scss}`,
+`features/alerts/alert-row-details/`, `README.md`,
+`docs/SECURITY-REPORT.md`, `.claude/memory/context.md`, tests above.
+
+---
+
 ## 2026-12-16 · Case assignment: Take, Take over, Release and Assign
 
 **Decision.** Cases get the alerts' ownership flow, on the existing

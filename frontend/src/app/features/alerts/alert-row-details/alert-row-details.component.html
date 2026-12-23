@@ -20,6 +20,57 @@
   <p class="row-case-error" role="alert">{{ caseError() }}</p>
 }
 
+@if (alert().endpoint; as ep) {
+  <!-- Untrusted text: interpolation only, never HTML. -->
+  <!-- A named group, not a region: the open row is already the region. -->
+  <section class="endpoint" role="group" [attr.aria-labelledby]="'alert-endpoint-' + alert().id">
+    <h3 class="endpoint-title" [id]="'alert-endpoint-' + alert().id">
+      Endpoint
+      @if (ep.simulated) { <span class="endpoint-sim">Simulated</span> }
+    </h3>
+    <dl class="facts">
+      <div class="fact">
+        <dt>Hostname</dt>
+        <dd class="mono">{{ ep.hostname }}</dd>
+      </div>
+      <div class="fact">
+        <dt>Operating system</dt>
+        <dd>{{ osLabel(ep.os) }}</dd>
+      </div>
+      @if (ep.user) {
+        <div class="fact">
+          <dt>User name</dt>
+          <dd class="mono">{{ ep.user }}</dd>
+        </div>
+      }
+      @if (ep.process; as process) {
+        <div class="fact">
+          <dt>Process</dt>
+          <dd><span class="mono">{{ process.name }}</span> · PID {{ process.pid }}</dd>
+        </div>
+        @if (process.parent_name) {
+          <div class="fact">
+            <dt>Parent process</dt>
+            <dd class="mono">{{ process.parent_name }}</dd>
+          </div>
+        }
+      }
+    </dl>
+    @if (ep.process; as process) {
+      <div class="cmd-block" role="group" [attr.aria-labelledby]="'alert-cmd-' + alert().id">
+        <span class="cmd-label" [id]="'alert-cmd-' + alert().id">Command line</span>
+        <code class="cmd-full" dir="ltr">{{ process.command_line }}</code>
+        @if (process.command_line_truncated) {
+          <p class="cmd-note">The server cut this command line at 1024 characters.</p>
+        }
+      </div>
+    }
+    @if (ep.simulated) {
+      <p class="factor-note">Endpoint context is simulated: no endpoint sensor is connected.</p>
+    }
+  </section>
+}
+
 <dl class="facts">
   <div class="fact">
     <dt>Alert ID</dt>
@@ -46,8 +97,14 @@
   </div>
   <div class="fact">
     <dt>MITRE ATT&amp;CK</dt>
-    <dd class="mono">{{ alert().mitre_technique }}</dd>
+    <dd><span class="mono">{{ alert().mitre_technique }}</span>@if (alert().mitre_technique_name) { · {{ alert().mitre_technique_name }}}</dd>
   </div>
+  @if (alert().mitre_tactic) {
+    <div class="fact">
+      <dt>Tactic</dt>
+      <dd>{{ alert().mitre_tactic }}@if (alert().mitre_tactic_id) {&ngsp;<span class="mono">({{ alert().mitre_tactic_id }})</span>}</dd>
+    </div>
+  }
   @if (alert().ip) {
     <div class="fact">
       <dt>Source IP</dt>

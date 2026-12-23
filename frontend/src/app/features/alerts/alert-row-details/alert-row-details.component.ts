@@ -3,10 +3,13 @@ import { DatePipe, TitleCasePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import {
   DETECTION_SOURCE_LABELS,
+  EndpointOs,
   ThreatAlert,
   scoreToTextColor,
 } from '../../../shared/models/threat.models';
 import { RiskFactorRow, riskFactorRows } from '../alert-detail-drawer/alert-detail-drawer.component';
+
+const OS_LABELS: Record<EndpointOs, string> = { windows: 'Windows', linux: 'Linux' };
 
 /**
  * The details of an alert row opened in place on the alerts page: the facts,
@@ -49,6 +52,7 @@ export class AlertRowDetailsComponent {
   });
 
   readonly detectionLabel = (src: string) => DETECTION_SOURCE_LABELS[src] ?? src;
+  readonly osLabel = (os: EndpointOs) => OS_LABELS[os] ?? os;
   readonly riskTextColor = scoreToTextColor;
 
   riskLabel(score: number): string {

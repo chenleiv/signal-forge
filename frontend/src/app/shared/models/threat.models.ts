@@ -291,6 +291,36 @@ export interface RiskFactor {
 
 export type RiskFactorKey = 'geo' | 'recent_activity' | 'reputation' | 'asset' | 'confidence';
 
+/** The process an alert names (backend: endpoint_context.build_endpoint).
+ *  Every string is untrusted text: render it as text only, never as HTML. */
+export interface AlertProcess {
+  /** One process start; a later process tree links on guid and parent_guid. */
+  guid: string;
+  pid: number;
+  /** Image name, at most 64 code points. */
+  name: string;
+  /** At most 1024 code points (backend: COMMAND_LINE_MAX). Control, bidi
+   *  and separator characters arrive as a visible "\u{202E}" escape. */
+  command_line: string;
+  /** The server cut the command line at its cap. */
+  command_line_truncated: boolean;
+  parent_guid: string | null;
+  parent_name: string | null;
+}
+
+export type EndpointOs = 'windows' | 'linux';
+
+/** The host, user and process of an alert. Simulated in every mode: no
+ *  endpoint sensor is connected. */
+export interface AlertEndpoint {
+  hostname: string;
+  os: EndpointOs;
+  /** Null on a network flood (no process on the host). */
+  user: string | null;
+  process: AlertProcess | null;
+  simulated: boolean;
+}
+
 export interface ThreatAlert {
   id: string;
   source: AlertSource;
@@ -302,6 +332,13 @@ export interface ThreatAlert {
   country_code: string;
   affected_asset: string;
   mitre_technique: string;
+  /** MITRE tactic of mitre_technique, such as "Execution". Missing on
+   *  alerts from older servers. */
+  mitre_tactic?: string | null;
+  mitre_tactic_id?: string | null;
+  mitre_technique_name?: string | null;
+  /** Missing on alerts from older servers. */
+  endpoint?: AlertEndpoint | null;
   confidence_score: number;
   risk_score: number;
   /** The inputs of risk_score. Missing on alerts from older servers. */

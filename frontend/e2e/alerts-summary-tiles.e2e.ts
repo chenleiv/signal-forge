@@ -91,7 +91,7 @@ test('summary tile labels and values are readable in full, inside their tiles', 
   expect(named(t => t.clipped), 'cut off').toEqual([]);
   expect(named(t => t.outside), 'outside its tile').toEqual([]);
   expect(named(t => t.textOverflow === 'ellipsis'), 'ellipsis').toEqual([]);
-  expect(named(t => t.fontSize !== (t.kind === 'label' ? '10px' : '15px')), 'font size').toEqual([]);
+  expect(named(t => t.fontSize !== (t.kind === 'label' ? '12px' : '15px')), 'font size').toEqual([]);
   expect(report.texts.map(t => t.text)).toEqual(expect.arrayContaining([
     'Active Threats', 'Critical Alerts', 'Avg time to take', 'Top Attack', 'Blocked IPs', LONG_RULE,
   ]));

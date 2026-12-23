@@ -55,7 +55,7 @@
 }
 
 .metric-label {
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.3;
   color: $secondary;
   text-transform: uppercase;
@@ -91,7 +91,7 @@
 }
 
 .filter-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: $secondary;
@@ -309,7 +309,7 @@
 }
 
 .sev-text {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -338,23 +338,121 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
-.card-top {
+// ── Date groups ───────────────────────────────────────────────
+// One header per detect day (viewer's time zone), absolute date only.
+
+.date-group {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.sev-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--sev-color, #{$sev-low-fill});
+.date-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: $secondary;
+
+  // The rule line after the date, as in an EDR detections list.
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: $border;
+  }
+}
+
+.date-label { font-family: monospace; }
+.date-count { font-size: 12px; font-weight: 400; }
+
+// ── First line: captioned cells ───────────────────────────────
+// Columns line up across rows on wide screens. Each cell is a caption over
+// one line of value cut with an ellipsis; the open row has the full text.
+
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.cells {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 104px 88px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.8fr);
+  gap: 6px 16px;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cell-cap {
+  font-size: 12px;
+  color: $secondary;
+}
+
+.cell-val {
+  font-size: 13px;
+  color: $text;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.sev-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sev-icon {
   flex-shrink: 0;
+  color: var(--sev-color, #{$sev-low-fill});
+}
+
+.alert-time { font-family: monospace; }
+
+.proc-name,
+.host-name,
+.user-name { font-weight: 600; }
+
+// The "Process on host" sentence wraps instead of being cut: its names are
+// inline boxes, and a cut one would still reach past the screen edge.
+.name-val {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+// The command line: untrusted text, left to right and isolated, so bidi
+// characters cannot reorder the row around it (the server escapes them too).
+.cmd-val {
+  display: block;
+  font-family: monospace;
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+
+.mono { font-family: monospace; }
+
+// Rows without a command line: Hostname, User name and Source IP.
+.attrs-split {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 16px;
+  min-width: 0;
 }
 
 .source-chip {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   padding: 2px 8px;
@@ -369,7 +467,7 @@
 }
 
 .alert-type {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: $text;
 }
@@ -387,23 +485,24 @@
   border-radius: 3px;
 }
 
-.alert-time {
-  margin-left: auto;
-  font-size: 12px;
-  color: $secondary;
-}
+// ── Second line: source, type, IP, risk, message and the actions ─
 
 .card-bottom {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  // Lines up under the cells, past the toggle.
+  padding-left: 32px;
 }
 
 .alert-message {
+  flex: 1 1 220px;
+  min-width: 0;
   font-size: 13px;
   color: $secondary;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .alert-actions {
@@ -411,6 +510,7 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  margin-left: auto;
 }
 
 // 32px buttons, the same minimum as the filter chips; 44px on touch
@@ -527,6 +627,14 @@
     height: 44px;
     margin: -10px 0 -10px -12px;
   }
+
+  // Four columns in DOM order; the command line (or Hostname, User name
+  // and Source IP) takes its own line.
+  .cells {
+    grid-template-columns: 104px 88px minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .cell-attrs { grid-column: 1 / -1; }
 }
 
 // ── Narrow screens (same breakpoint as the app layout) ───────
@@ -602,6 +710,26 @@
 
   .alerts-list {
     padding: 10px 12px;
+  }
+
+  // Phones: severity and time side by side, then one full-width line each
+  // for the name, the tactic and the command line (stays on one
+  // line with an ellipsis; the open row shows all of it).
+  .cells {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .cell-name,
+  .cell-tactic,
+  .cell-attrs { grid-column: 1 / -1; }
+
+  .attrs-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .card-bottom { padding-left: 0; }
+
+  .alert-actions {
+    width: 100%;
+    margin-left: 0;
   }
 }
 
