@@ -83,6 +83,70 @@ dd {
 
 .mono { font-family: monospace; }
 
+// ── Endpoint (simulated host, user, process, full command line) ──
+
+.endpoint {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.endpoint-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: $text;
+}
+
+.endpoint-sim {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border: 1px dashed $secondary;
+  border-radius: 4px;
+  color: $secondary;
+}
+
+.cmd-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cmd-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: $secondary;
+}
+
+// The full command line: untrusted text, wrapped anywhere so it never
+// widens the page; left to right and isolated against bidi reordering.
+.cmd-full {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid $border;
+  border-radius: 4px;
+  background: var(--c-panel);
+  font-family: monospace;
+  font-size: 13px;
+  color: $text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+
+.cmd-note {
+  margin: 0;
+  font-size: 12px;
+  color: $secondary;
+}
+
 .factors {
   list-style: none;
   margin: 0;
