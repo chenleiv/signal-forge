@@ -22,7 +22,8 @@
 
 @if (alert().endpoint; as ep) {
   <!-- Untrusted text: interpolation only, never HTML. -->
-  <section class="endpoint" [attr.aria-labelledby]="'alert-endpoint-' + alert().id">
+  <!-- A named group, not a region: the open row is already the region. -->
+  <section class="endpoint" role="group" [attr.aria-labelledby]="'alert-endpoint-' + alert().id">
     <h3 class="endpoint-title" [id]="'alert-endpoint-' + alert().id">
       Endpoint
       @if (ep.simulated) { <span class="endpoint-sim">Simulated</span> }
