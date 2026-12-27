@@ -228,7 +228,7 @@ def _build_processes(rng: random.Random, technique: str, os_name: str, user: str
             "verdict": verdict,
             "user": node_user or user,
         })
-    for (parent, *_), node in zip(rows, nodes):
+    for (parent, *_), node in zip(rows, nodes, strict=True):
         node["parent_guid"] = guids[parent] if parent is not None else None
     alerting = nodes[alerting_index]
     alerting["command_line"] = process["command_line"]

@@ -141,7 +141,7 @@ def test_the_tree_does_not_change_the_stage_1_fields(monkeypatch):
     with_tree = [build_endpoint(f"ALT-{i:04d}", t, "Dev Workstation") for i, t in enumerate(PROCESS_TREES)]
     monkeypatch.setattr(endpoint_context, "PROCESS_TREES", {})
     without = [build_endpoint(f"ALT-{i:04d}", t, "Dev Workstation") for i, t in enumerate(PROCESS_TREES)]
-    for a, b in zip(with_tree, without):
+    for a, b in zip(with_tree, without, strict=True):
         assert b["processes"] is None and a["processes"] is not None
         assert {k: v for k, v in a.items() if k != "processes"} == {k: v for k, v in b.items() if k != "processes"}
 
