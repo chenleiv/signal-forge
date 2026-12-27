@@ -57,7 +57,7 @@ signalforge/
 │   ├── main.py              # App setup, lifespan, demo-mode middleware, WebSocket stream
 │   ├── store.py             # In-memory state, session verification, config checks
 │   ├── simulation.py        # Threat feed (AbuseIPDB, cache, snapshot, sample) and event generation
-│   ├── endpoint_context.py  # Simulated host, user, process and command line of an alert; text cleaning and caps
+│   ├── endpoint_context.py  # Simulated host, user, process, command line and process tree of an alert; text cleaning, caps, tree validation
 │   ├── simulated_pool.py    # Demo mode's simulated IPs (documentation ranges) and their geolocation
 │   ├── constants.py         # Simulation data, MITRE map, response playbooks, behavioral defaults
 │   ├── users.py             # Users, bcrypt, seeding, session checks
@@ -269,7 +269,7 @@ All endpoints require a session except those marked *public*. Role requirements 
 | POST | `/api/incidents/{id}/notes` | Add a note | assignee, manager or admin |
 | PATCH | `/api/incidents/{id}/tasks` | Update completed response tasks | assignee, manager or admin |
 | POST | `/api/incidents/from-ip` | Open a case for an IP (assigned to the creator) | any user |
-| GET | `/api/alerts`, `/api/alerts/summary` | Alerts and metrics. Each alert has `mitre_tactic`, `mitre_tactic_id`, `mitre_technique_name` and a simulated `endpoint` (`hostname`, `os`, `user`, `process` with `guid`, `pid`, `name`, `command_line`, `command_line_truncated`, `parent_guid`, `parent_name`; `user` and `process` are `null` for a network flood) | any user |
+| GET | `/api/alerts`, `/api/alerts/summary` | Alerts and metrics. Each alert has `mitre_tactic`, `mitre_tactic_id`, `mitre_technique_name` and a simulated `endpoint` (`hostname`, `os`, `user`, `process` with `guid`, `pid`, `name`, `command_line`, `command_line_truncated`, `parent_guid`, `parent_name`; and `processes`, the process tree around it: up to 16 nodes in pre-order with those fields plus `user` and `verdict` (`malicious`, `suspicious`, `normal`), one root with `parent_guid` `null`; `user`, `process` and `processes` are `null` for a network flood) | any user |
 | PATCH | `/api/alerts/{id}` | Take (`{"status": "acknowledged"}`, sets `owner` and `taken_at`) / Close (`{"status": "dismissed"}`, optional `verdict`: `true_positive`, `false_positive` or `benign`, and `summary`: at most 280 characters after trimming; sets `closed_by` and `closed_at`). Optional `expected_owner` (the owner the caller saw, `null` for unowned). `422` on an invalid body; `409` on an already closed alert; `409` when `expected_owner` does not match | any user; someone else's alert: manager or admin |
 | POST | `/api/alerts/{id}/case` | Open a case from an alert (assigned to the creator); `409` on a closed alert | any user; someone else's alert: manager or admin |
 | GET | `/api/rules` | Detection rules | any user |
@@ -546,6 +546,9 @@ check, so the two cannot silently diverge.
   simulated today: the server shows control, format (bidi) and separator characters as a visible `\u{202E}`
   escape and caps each field in code points (command line 1024, flagged `command_line_truncated`); the client renders
   them as text only, never HTML, cuts the command line on the row at 160 graphemes and isolates it left to right.
+- An alert's process tree (`endpoint.processes`) passes one server check, simulated or not: at most 16 nodes and
+  depth 8, unique guids, integer pids, a known verdict, exactly one root, no dangling parent and no cycle (walked
+  with a loop, not recursion), with the same text cleaning and caps per node. An invalid tree is dropped whole.
 - The blocklist is capped at 1000 entries.
 
 ### Security headers

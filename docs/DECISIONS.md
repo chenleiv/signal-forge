@@ -16,6 +16,76 @@ to anything listed here.
 
 ---
 
+## 2026-12-27 · Alerts carry a validated process tree (stage 2 of an EDR direction, PR 1 of 3)
+
+**Decision.** Owner approved decisions D1 to D14 and a split into three PRs,
+one at a time from master (D14): 1. data and simulator (this entry), 2. the
+tree view in the open alert row, 3. the case snapshot (migration 010). No UI
+changes in PR 1.
+- **Inside the alerts poll (D1):** `endpoint.processes` is a list of nodes
+  with the seven `endpoint.process` fields plus `user` and `verdict`
+  (`malicious`, `suspicious` or `normal`, D4), in pre-order with siblings in
+  source order, so the order is stable across polls. `endpoint.process`
+  stays as it was: it is the alerting process, the node with the same guid
+  and values. The root is the one node with `parent_guid` and `parent_name`
+  null. `processes` is null on a network flood.
+- **Caps (D2):** 16 nodes, depth 8 counted from 0 at the root, and the stage
+  1 string caps (name 64, command line 1024, user 104); guids at most 64.
+- **One validator for every tree** (`endpoint_context.validate_process_tree`),
+  simulated ones included, so a real source later gets the same checks:
+  a list of 1 to 16 objects; unique guids that are non-empty text of at most
+  64 code points with no character `endpoint_text` would escape (a guid is
+  an identifier, so it is refused, not rewritten); pid an integer from 0 to
+  2³²−1 (`bool` refused); known verdict; exactly one root; no dangling
+  parent; a loop (not recursion) from the root that reaches every node,
+  which with one root and one parent per node rules out cycles and
+  self-parents; depth within 8; the alerting guid present. `parent_name` is
+  taken from the parent node, never from the input; extra keys are dropped.
+- **Invalid tree (D3):** the whole list becomes null and the stage 1 view
+  stays. Pruning would hide evidence without saying so.
+- **Simulator:** `constants.PROCESS_TREES[technique][os]`, 4 to 7 nodes with
+  branches, invented users plus `NT AUTHORITY\SYSTEM` for services, only
+  `203.0.113.0/24`, internal `10.x` addresses and `.example` domains. Its
+  alerting node equals the `ENDPOINT_CHAINS` entry and sits under a node
+  named as the chain's parent (tested); if a tree does not fit the chain
+  drawn, `processes` is null. The tree's guids and pids are drawn after every
+  stage 1 draw from the same seed, so an alert's stage 1 fields do not
+  change; the parent node takes `process.parent_guid`. PIDs are distinct,
+  multiples of 4 on Windows.
+- **Decided for the later PRs:** our own component with HTML tree items and
+  an `aria-hidden` SVG edge layer, no d3 or echarts (D5); the same left to
+  right graph on phones, scrolling inside its own region (D6); zoom 100 to
+  200% (D7); all nodes expanded at first (D8); no image export in this stage
+  (D9); Create Case on an IP with an open case returns it unchanged, with no
+  tree (D10); a JSON column `incidents.process_tree` in migration 010 (D11);
+  undo and redo of expand and collapse only, 50 steps (D12); the tree shown
+  directly in the open row (D13).
+
+**Reason.** An analyst judges a detection by what started it and what it
+started. Shipping the data first, behind one validator, keeps the hostile
+input rules in one place before any view depends on them. Keeping
+`endpoint.process` unchanged leaves the stage 1 rows and tests as they are.
+
+**Alternatives rejected.**
+- A separate tree route (D1): a loading state and a jump when it arrives,
+  and a second permission to keep in step.
+- Adding fields to `endpoint.process` or to `ENDPOINT_CHAINS` tuples:
+  existing tests pin both shapes.
+- Pruning the invalid parts of a tree (D3).
+- Recursion in the walk: a deep or cyclic input could exhaust the stack.
+
+New tests: `backend/tests/test_process_tree.py`. No existing test changed.
+
+**Not verified.** How a real EDR feed's trees look against the 16 node and
+depth 8 caps; the worst case size of the poll with 16 full nodes per alert
+(about 16 KB of command lines, more in multi-byte text).
+
+Files: `backend/constants.py`, `backend/endpoint_context.py`,
+`frontend/src/app/shared/models/threat.models.ts`, `README.md`,
+`docs/SECURITY-REPORT.md`, `.claude/memory/context.md`, the test above.
+
+---
+
 ## 2026-12-23 · Alert rows read like an EDR detections list (stage 1 of an EDR direction)
 
 **Decision.** Each alert row reads like a row of an EDR detections list
