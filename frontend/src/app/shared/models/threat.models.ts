@@ -294,7 +294,7 @@ export type RiskFactorKey = 'geo' | 'recent_activity' | 'reputation' | 'asset' |
 /** The process an alert names (backend: endpoint_context.build_endpoint).
  *  Every string is untrusted text: render it as text only, never as HTML. */
 export interface AlertProcess {
-  /** One process start; a later process tree links on guid and parent_guid. */
+  /** One process start; AlertEndpoint.processes links on guid and parent_guid. */
   guid: string;
   pid: number;
   /** Image name, at most 64 code points. */
@@ -310,6 +310,18 @@ export interface AlertProcess {
 
 export type EndpointOs = 'windows' | 'linux';
 
+export type ProcessVerdict = 'malicious' | 'suspicious' | 'normal';
+
+/** One process in an alert's process tree (backend:
+ *  endpoint_context.validate_process_tree). The AlertProcess fields plus the
+ *  user and a verdict. Every string is untrusted text: render it as text
+ *  only, never as HTML. */
+export interface ProcessNode extends AlertProcess {
+  /** At most 104 code points; null when the source does not know it. */
+  user: string | null;
+  verdict: ProcessVerdict;
+}
+
 /** The host, user and process of an alert. Simulated in every mode: no
  *  endpoint sensor is connected. */
 export interface AlertEndpoint {
@@ -318,6 +330,12 @@ export interface AlertEndpoint {
   /** Null on a network flood (no process on the host). */
   user: string | null;
   process: AlertProcess | null;
+  /** The process tree around `process`, in pre-order with siblings in
+   *  source order: at most 16 nodes, depth at most 8, exactly one root
+   *  (parent_guid null). `process` is the node with the same guid. Null on
+   *  a network flood or when the server refused the tree; absent from
+   *  older payloads and test stubs. */
+  processes?: ProcessNode[] | null;
   simulated: boolean;
 }
 
